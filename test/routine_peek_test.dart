@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:provider/provider.dart';
+import 'package:todo/celebration/circuit_animation.dart';
 import 'package:todo/date.dart';
 import 'package:todo/models/repeat_schedule.dart';
 import 'package:todo/models/routine.dart';
@@ -125,13 +126,23 @@ void main() {
     expect(find.text('B'), findsOneWidget);
   });
 
-  testWidgets('hides once every routine is done', (tester) async {
+  testWidgets('swipes away then runs the lines once every routine is done', (
+    tester,
+  ) async {
     await pump(tester, [due('A', 0)]);
 
     await tester.tap(find.byIcon(Icons.check));
     await tester.pump();
+    expect(find.byType(Card), findsOneWidget);
+    expect(find.byType(CircuitAnimation), findsNothing);
 
+    await tester.pump(const Duration(milliseconds: 350));
+    await tester.pump();
     expect(find.byType(Card), findsNothing);
+    expect(find.byType(CircuitAnimation), findsOneWidget);
+
+    await tester.pumpAndSettle();
+    expect(find.byType(CircuitAnimation), findsNothing);
   });
 
   testWidgets('is hidden when no routines are due', (tester) async {
@@ -154,5 +165,16 @@ void main() {
     tester.view.resetViewInsets();
     await tester.pump();
     expect(find.byType(Card), findsOneWidget);
+  });
+
+  testWidgets('does not run the lines while routines are still due', (
+    tester,
+  ) async {
+    await pump(tester, [due('a', 0), due('b', 1)]);
+    await tester.tap(find.byIcon(Icons.check));
+    await tester.pump(const Duration(milliseconds: 350));
+    await tester.pump();
+
+    expect(find.byType(CircuitAnimation), findsNothing);
   });
 }
