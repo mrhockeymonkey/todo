@@ -1,5 +1,15 @@
-<manifest xmlns:android="http://schemas.android.com/apk/res/android">
+<manifest xmlns:android="http://schemas.android.com/apk/res/android"
+    xmlns:tools="http://schemas.android.com/tools">
    <uses-permission android:name="android.permission.VIBRATE"/>
+   <!-- Granted by the user under Settings > Usage access, for the App Usage screen. -->
+   <uses-permission android:name="android.permission.PACKAGE_USAGE_STATS"
+       tools:ignore="ProtectedPermissions"/>
+   <queries>
+       <package android:name="com.zhiliaoapp.musically"/>
+       <package android:name="com.ss.android.ugc.trill"/>
+       <package android:name="com.duolingo"/>
+       <package android:name="com.ichi2.anki"/>
+   </queries>
    <application
         android:label="@string/app_name"
         android:name="${applicationName}"
@@ -26,6 +36,17 @@
                 <category android:name="android.intent.category.LAUNCHER"/>
             </intent-filter>
         </activity>
+        <service
+            android:name=".TikTokPopupService"
+            android:exported="false"
+            android:permission="android.permission.BIND_ACCESSIBILITY_SERVICE">
+            <intent-filter>
+                <action android:name="android.accessibilityservice.AccessibilityService"/>
+            </intent-filter>
+            <meta-data
+                android:name="android.accessibilityservice"
+                android:resource="@xml/tiktok_popup_service"/>
+        </service>
         <!-- Don't delete the meta-data below.
              This is used by the Flutter tool to generate GeneratedPluginRegistrant.java -->
         <meta-data

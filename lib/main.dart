@@ -16,6 +16,7 @@ import 'package:todo/screens/routine_detail_screen.dart';
 import 'package:todo/screens/routines_screen.dart';
 import 'package:todo/screens/settings_screen.dart';
 import 'package:todo/screens/task_detail_screen.dart';
+import 'package:todo/tools/app_usage/app_usage_screen.dart';
 import 'package:todo/tools/kegels/kegel_session_screen.dart';
 import 'package:todo/tools/kegels/kegel_training_screen.dart';
 import 'app_colour.dart';
@@ -86,6 +87,7 @@ class MyApp extends StatelessWidget {
           KegelTrainingScreen.routeName:
               (context) => const KegelTrainingScreen(),
           KegelSessionScreen.routeName: (context) => const KegelSessionScreen(),
+          AppUsageScreen.routeName: (context) => const AppUsageScreen(),
         },
       ),
     );

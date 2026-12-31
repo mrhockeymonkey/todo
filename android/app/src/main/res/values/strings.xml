@@ -1,4 +1,7 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
     <string name="app_name">Sennight (Dev)</string>
+    <string name="tiktok_popup_service_description">Shows a reminder over TikTok every 15 minutes. It only notices when TikTok is opened and cannot read what is on screen.</string>
+    <string name="tiktok_popup_message">It\'s been 15 minutes</string>
+    <string name="tiktok_popup_dismiss">Dismiss</string>
 </resources>
