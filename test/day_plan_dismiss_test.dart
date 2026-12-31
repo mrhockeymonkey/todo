@@ -2,7 +2,11 @@ import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:provider/provider.dart';
 import 'package:todo/date.dart';
+import 'package:todo/models/repeat_schedule.dart';
+import 'package:todo/models/routine.dart';
 import 'package:todo/models/task.dart';
+import 'package:todo/providers/category_provider.dart';
+import 'package:todo/providers/routine_provider.dart';
 import 'package:todo/providers/task_provider.dart';
 import 'package:todo/widgets/day_plan_list.dart';
 
@@ -89,5 +93,55 @@ void main() {
       tester.getTopLeft(find.text('Second')).dy,
       lessThan(tester.getTopLeft(find.text('First')).dy),
     );
+  });
+
+  group('routine tiles', () {
+    Future<void> pumpWithRoutine(
+      WidgetTester tester, {
+      required bool showRoutines,
+    }) async {
+      final tasks = _FakeTaskProvider([
+        Task(id: 'a', title: 'Open', dueDate: today),
+        Task(id: 'b', title: 'Done', dueDate: today, isDone: true),
+      ]);
+      final routines = RoutineProvider(tableName: "routines");
+      routines.itemsMap['r'] = Routine(
+        id: 'r',
+        title: 'Routine',
+        schedule: RepeatSchedule(),
+      ).copyWith(nextDueDateTime: today);
+      await tester.pumpWidget(
+        MultiProvider(
+          providers: [
+            ChangeNotifierProvider<TaskProvider>.value(value: tasks),
+            ChangeNotifierProvider.value(value: routines),
+            ChangeNotifierProvider(
+              create: (_) => CategoryProvider(tableName: "categories"),
+            ),
+          ],
+          child: MaterialApp(
+            home: Scaffold(
+              body: CustomScrollView(
+                slivers: [DayPlanList(date: today, showRoutines: showRoutines)],
+              ),
+            ),
+          ),
+        ),
+      );
+    }
+
+    testWidgets('sit between the open and done tasks', (tester) async {
+      await pumpWithRoutine(tester, showRoutines: true);
+
+      double top(String text) => tester.getTopLeft(find.text(text)).dy;
+      expect(top('Open'), lessThan(top('Routine')));
+      expect(top('Routine'), lessThan(top('Done')));
+    });
+
+    testWidgets('are left out unless asked for', (tester) async {
+      await pumpWithRoutine(tester, showRoutines: false);
+
+      expect(find.text('Routine'), findsNothing);
+    });
   });
 }

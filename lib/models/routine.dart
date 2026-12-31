@@ -10,6 +10,7 @@ class Routine implements DbItem {
   @override
   final String? id;
   final String title;
+  final String? categoryId;
   final RepeatSchedule schedule;
   final Date lastCompletedDate;
   Date _nextDueDateTime;
@@ -23,6 +24,7 @@ class Routine implements DbItem {
   Routine({
     this.id,
     required this.title,
+    this.categoryId,
     required this.schedule,
     Date? lastCompletedDate,
     Date? nextDueDateTime,
@@ -43,6 +45,7 @@ class Routine implements DbItem {
     return Routine(
       id: map['id'],
       title: map['title'],
+      categoryId: map['categoryId'],
       schedule: RepeatSchedule.fromJson(map['schedule']),
       lastCompletedDate: Date.fromMillisecondsSinceEpoch(
         map['lastCompletedDate'] ?? 0,
@@ -60,6 +63,7 @@ class Routine implements DbItem {
     return {
       'id': id,
       'title': title,
+      'categoryId': categoryId,
       'schedule': schedule.toJson(),
       'lastCompletedDate': lastCompletedDate.millisecondsSinceEpoch,
       'nextDueDate': _nextDueDateTime.millisecondsSinceEpoch,
@@ -79,6 +83,7 @@ class Routine implements DbItem {
   }) => Routine(
     id: id,
     title: title ?? this.title,
+    categoryId: categoryId,
     schedule: schedule,
     lastCompletedDate: lastCompletedDate ?? this.lastCompletedDate,
     nextDueDateTime: nextDueDateTime ?? _nextDueDateTime,

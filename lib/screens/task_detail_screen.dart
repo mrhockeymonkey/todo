@@ -6,6 +6,7 @@ import 'package:todo/date.dart';
 import 'package:todo/models/category.dart';
 import 'package:todo/models/priority.dart';
 import 'package:todo/providers/category_provider.dart';
+import 'package:todo/widgets/category_picker.dart';
 import 'package:todo/widgets/custom_color_selection_handle.dart';
 
 import 'package:todo/providers/task_provider.dart';
@@ -118,45 +119,11 @@ class TaskDetailScreenState extends State<TaskDetailScreen> {
 
   //---------- category picker popup
   Future _selectCategory() async {
-    final categories =
-        Provider.of<CategoryProvider>(context, listen: false).items;
-    List<Widget> options = [];
-
-    for (var i = 0; i < categories.length; i++) {
-      options.add(
-        SimpleDialogOption(
-          onPressed: () {
-            Navigator.pop(context, i);
-          },
-          child: Container(
-            color: categories[i].color,
-            height: 80.0,
-            padding: const EdgeInsets.symmetric(horizontal: 10.0),
-            child: Row(
-              children: <Widget>[
-                Icon(categories[i].icon, color: Colors.white),
-                const SizedBox(width: 10),
-                Text(
-                  categories[i].title,
-                  style: const TextStyle(color: Colors.white),
-                ),
-              ],
-            ),
-          ),
-        ),
-      );
-    }
-
-    var picked = await showDialog<int>(
-      context: context,
-      builder: (BuildContext context) {
-        return SimpleDialog(children: options);
-      },
-    );
+    final picked = await showCategoryPicker(context);
 
     if (picked != null) {
       setState(() {
-        _categoryId = categories[picked].id;
+        _categoryId = picked.id;
       });
     }
   }
