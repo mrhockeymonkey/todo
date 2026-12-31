@@ -36,6 +36,15 @@
                 <category android:name="android.intent.category.LAUNCHER"/>
             </intent-filter>
         </activity>
+        <!-- Its own task, so dismissing it returns to TikTok. -->
+        <activity
+            android:name=".TikTokPopupActivity"
+            android:exported="false"
+            android:taskAffinity=""
+            android:excludeFromRecents="true"
+            android:launchMode="singleInstance"
+            android:configChanges="orientation|keyboardHidden|keyboard|screenSize|smallestScreenSize|screenLayout|density|uiMode"
+            android:theme="@style/TikTokPopupTheme"/>
         <service
             android:name=".TikTokPopupService"
             android:exported="false"
