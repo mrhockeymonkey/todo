@@ -6,11 +6,15 @@ import 'package:todo/models/day_plan_base.dart';
 import 'package:todo/models/task.dart';
 import 'package:todo/providers/task_provider.dart';
 import 'package:todo/date.dart';
+import 'package:todo/widgets/routine_tiles.dart';
 
 class DayPlanList extends StatefulWidget {
   final Date date;
 
-  const DayPlanList({super.key, required this.date});
+  /// Whether to show the due routines, between the open and done tasks.
+  final bool showRoutines;
+
+  const DayPlanList({super.key, required this.date, this.showRoutines = false});
 
   @override
   State<StatefulWidget> createState() => DayPlanListState();
@@ -42,28 +46,46 @@ class DayPlanListState extends State<DayPlanList> {
 
   @override
   Widget build(BuildContext context) {
-    return ReorderableSliverList(
-      delegate: ReorderableSliverChildBuilderDelegate((
-        BuildContext context,
-        int index,
-      ) {
-        var item = _dayPlanItems[index];
-        return item.build(context);
-      }, childCount: _dayPlanItems.length),
-      onReorder: _onReorder,
+    final open = _dayPlanItems.where((item) => !item.isDone).toList();
+    final done = _dayPlanItems.where((item) => item.isDone).toList();
+
+    return SliverMainAxisGroup(
+      slivers: [
+        _buildReorderableList(open),
+        if (widget.showRoutines)
+          const SliverToBoxAdapter(child: RoutineTiles()),
+        // Done items are numbered after the open ones.
+        _buildReorderableList(done, firstOrder: open.length),
+      ],
     );
   }
 
-  void _onReorder(int oldIndex, int newIndex) {
+  Widget _buildReorderableList(List<DayPlanBase> items, {int firstOrder = 0}) =>
+      ReorderableSliverList(
+        delegate: ReorderableSliverChildBuilderDelegate(
+          (BuildContext context, int index) => items[index].build(context),
+          childCount: items.length,
+        ),
+        onReorder:
+            (oldIndex, newIndex) =>
+                _onReorder(items, oldIndex, newIndex, firstOrder),
+      );
+
+  void _onReorder(
+    List<DayPlanBase> items,
+    int oldIndex,
+    int newIndex,
+    int firstOrder,
+  ) {
     debugPrint("moved $oldIndex --> $newIndex");
 
-    var moved = _dayPlanItems.removeAt(oldIndex);
-    _dayPlanItems.insert(newIndex, moved);
+    var moved = items.removeAt(oldIndex);
+    items.insert(newIndex, moved);
 
-    var next = 0;
+    var next = firstOrder;
     List<Task> updatedTasks = [];
 
-    for (var item in _dayPlanItems) {
+    for (var item in items) {
       debugPrint("${item.toString()} is now $next");
 
       if (item is DayPlanTaskPtr) {

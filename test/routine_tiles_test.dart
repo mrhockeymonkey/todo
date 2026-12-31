@@ -3,10 +3,12 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:provider/provider.dart';
 import 'package:todo/celebration/circuit_animation.dart';
 import 'package:todo/date.dart';
+import 'package:todo/models/category.dart';
 import 'package:todo/models/repeat_schedule.dart';
 import 'package:todo/models/routine.dart';
+import 'package:todo/providers/category_provider.dart';
 import 'package:todo/providers/routine_provider.dart';
-import 'package:todo/widgets/routine_peek.dart';
+import 'package:todo/widgets/routine_tiles.dart';
 
 /// Keeps routines in memory instead of hitting Localstore.
 class _FakeRoutineProvider extends RoutineProvider {
@@ -23,17 +25,31 @@ class _FakeRoutineProvider extends RoutineProvider {
   }
 }
 
+class _FakeCategoryProvider extends CategoryProvider {
+  _FakeCategoryProvider(List<Category> categories)
+    : super(tableName: "categories") {
+    for (final c in categories) {
+      itemsMap[c.id!] = c;
+    }
+  }
+}
+
 /// Never completed, so due now.
-Routine due(String id, int order) => Routine(
+Routine due(String id, int order, {String? categoryId}) => Routine(
   id: id,
   title: id,
+  categoryId: categoryId,
   order: order,
   schedule: RepeatSchedule(),
   lastCompletedDate: Date.fromMillisecondsSinceEpoch(0),
 );
 
 /// Completed just now, so not due.
-Routine notDue(String id, int order) => due(id, order).done();
+Routine notDue(String id, int order, {String? categoryId}) =>
+    due(id, order, categoryId: categoryId).done();
+
+const home = Category(id: 'home', name: 'Home', order: 1);
+const health = Category(id: 'health', name: 'Health', order: 0);
 
 void main() {
   Future<_FakeRoutineProvider> pump(
@@ -42,9 +58,14 @@ void main() {
   ) async {
     final provider = _FakeRoutineProvider(routines);
     await tester.pumpWidget(
-      ChangeNotifierProvider<RoutineProvider>.value(
-        value: provider,
-        child: const MaterialApp(home: Scaffold(body: RoutinePeek())),
+      MultiProvider(
+        providers: [
+          ChangeNotifierProvider<RoutineProvider>.value(value: provider),
+          ChangeNotifierProvider<CategoryProvider>(
+            create: (_) => _FakeCategoryProvider([home, health]),
+          ),
+        ],
+        child: const MaterialApp(home: Scaffold(body: RoutineTiles())),
       ),
     );
     return provider;
@@ -53,13 +74,41 @@ void main() {
   SegmentedRing ring(WidgetTester tester) =>
       tester.widget<SegmentedRing>(find.byType(SegmentedRing));
 
+  testWidgets('shows a tile per category with routines due, in order', (
+    tester,
+  ) async {
+    await pump(tester, [
+      due('Loose', 0),
+      due('Orphan', 1, categoryId: 'deleted'),
+      due('Vacuum', 2, categoryId: 'home'),
+      due('Stretch', 3, categoryId: 'health'),
+    ]);
+
+    double top(String text) => tester.getTopLeft(find.text(text)).dy;
+    expect(find.byType(RoutineCategoryTile), findsNWidgets(3));
+    expect(top('Stretch'), lessThan(top('Vacuum')));
+    expect(top('Vacuum'), lessThan(top('Loose')));
+    expect(find.text('Default · + 1 routine'), findsOneWidget);
+  });
+
+  testWidgets('omits categories with nothing due', (tester) async {
+    await pump(tester, [
+      notDue('A', 0, categoryId: 'home'),
+      due('B', 1, categoryId: 'health'),
+    ]);
+
+    expect(find.byType(RoutineCategoryTile), findsOneWidget);
+    expect(find.text('Health'), findsOneWidget);
+    expect(find.text('Home'), findsNothing);
+  });
+
   testWidgets('focuses the first due routine and summarises the rest', (
     tester,
   ) async {
     await pump(tester, [due('A', 0), due('B', 1), due('C', 2), notDue('D', 3)]);
 
     expect(find.text('A'), findsOneWidget);
-    expect(find.text('+ 2 routines'), findsOneWidget);
+    expect(find.text('Default · + 2 routines'), findsOneWidget);
     expect(ring(tester).total, 4);
     expect(ring(tester).done, 1);
   });
@@ -68,7 +117,7 @@ void main() {
     tester,
   ) async {
     await pump(tester, [due('A', 0), due('B', 1), notDue('C', 2)]);
-    expect(find.text('+ 1 routine'), findsOneWidget);
+    expect(find.text('Default · + 1 routine'), findsOneWidget);
 
     await tester.tap(find.byIcon(Icons.swap_horiz));
     await tester.pump();
@@ -100,7 +149,7 @@ void main() {
 
     Offset at(Finder f) => tester.getTopLeft(f);
     final ring = find.byType(SegmentedRing);
-    final subtitle = find.text('+ 1 routine');
+    final subtitle = find.text('Default · + 1 routine');
     final check = find.byIcon(Icons.check);
     final ringBefore = at(ring);
     final subtitleBefore = at(subtitle);
@@ -126,45 +175,44 @@ void main() {
     expect(find.text('B'), findsOneWidget);
   });
 
-  testWidgets('swipes away then runs the lines once every routine is done', (
+  testWidgets('swipes away then runs the lines once nothing is due', (
     tester,
   ) async {
-    await pump(tester, [due('A', 0)]);
+    final provider = await pump(tester, [due('A', 0)]);
 
     await tester.tap(find.byIcon(Icons.check));
     await tester.pump();
-    expect(find.byType(Card), findsOneWidget);
+    expect(find.byType(ListTile), findsOneWidget);
     expect(find.byType(CircuitAnimation), findsNothing);
 
     await tester.pump(const Duration(milliseconds: 350));
     await tester.pump();
-    expect(find.byType(Card), findsNothing);
+    expect(provider.getItemById('A').isDue, isFalse);
+    expect(find.byType(ListTile), findsNothing);
     expect(find.byType(CircuitAnimation), findsOneWidget);
 
     await tester.pumpAndSettle();
     expect(find.byType(CircuitAnimation), findsNothing);
   });
 
-  testWidgets('is hidden when no routines are due', (tester) async {
-    await pump(tester, [notDue('A', 0)]);
-
-    expect(find.byType(Card), findsNothing);
-  });
-
-  testWidgets('hides while the keyboard is open and returns after', (
+  testWidgets('saves the last routine if removed while swiping away', (
     tester,
   ) async {
-    await pump(tester, [due('A', 0)]);
-    expect(find.byType(Card), findsOneWidget);
+    final provider = await pump(tester, [due('A', 0)]);
 
-    tester.view.viewInsets = const FakeViewPadding(bottom: 300);
-    addTearDown(tester.view.resetViewInsets);
+    await tester.tap(find.byIcon(Icons.check));
     await tester.pump();
-    expect(find.byType(Card), findsNothing);
+    await tester.pumpWidget(const SizedBox());
+    await tester.pumpAndSettle();
 
-    tester.view.resetViewInsets();
-    await tester.pump();
-    expect(find.byType(Card), findsOneWidget);
+    expect(tester.takeException(), isNull);
+    expect(provider.getItemById('A').isDue, isFalse);
+  });
+
+  testWidgets('is empty when no routines are due', (tester) async {
+    await pump(tester, [notDue('A', 0)]);
+
+    expect(find.byType(ListTile), findsNothing);
   });
 
   testWidgets('does not run the lines while routines are still due', (

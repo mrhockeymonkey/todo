@@ -5,7 +5,6 @@ import 'package:provider/provider.dart';
 import 'package:todo/celebration/celebration_controller.dart';
 import 'package:todo/widgets/day_plan_list.dart';
 import 'package:todo/widgets/new_day_plan_task.dart';
-import 'package:todo/widgets/routine_peek.dart';
 
 import '../app_actions.dart';
 import '../date.dart';
@@ -120,7 +119,9 @@ class _DailyScreenState extends State<DailyScreen> with WidgetsBindingObserver {
         ),
       );
 
-      sections.add(DayPlanList(key: ValueKey(date), date: date));
+      sections.add(
+        DayPlanList(key: ValueKey(date), date: date, showRoutines: isToday),
+      );
 
       if (_draftDate == date) {
         sections.add(
@@ -141,27 +142,8 @@ class _DailyScreenState extends State<DailyScreen> with WidgetsBindingObserver {
       }
     }
 
-    // Room for the last day's tasks to scroll clear of the routine card.
-    sections.add(
-      const SliverToBoxAdapter(child: SizedBox(height: _routineCardClearance)),
-    );
-
-    return Stack(
-      children: [
-        CustomScrollView(controller: _scrollController, slivers: sections),
-        // Fixed above the bottom tab bar, outside the scrolling list.
-        const Positioned(
-          left: 8,
-          right: 8,
-          bottom: _routineCardGap,
-          child: RoutinePeek(bottomGap: _routineCardGap),
-        ),
-      ],
-    );
+    return CustomScrollView(controller: _scrollController, slivers: sections);
   }
-
-  static const double _routineCardClearance = 96;
-  static const double _routineCardGap = 8;
 
   Widget _buildAddButton(Date date) => SliverToBoxAdapter(
     child: Row(

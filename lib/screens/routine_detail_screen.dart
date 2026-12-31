@@ -1,3 +1,5 @@
+import 'dart:convert';
+
 import 'package:flutter/material.dart';
 import 'package:flutter_vector_icons/flutter_vector_icons.dart';
 import 'package:provider/provider.dart';
@@ -5,11 +7,12 @@ import 'package:todo/models/repeat_schedule.dart';
 import 'package:todo/widgets/custom_color_selection_handle.dart';
 
 import 'package:todo/models/routine.dart';
+import 'package:todo/providers/category_provider.dart';
 import 'package:todo/providers/routine_provider.dart';
+import 'package:todo/widgets/category_picker.dart';
 import 'package:todo/widgets/repeat_picker.dart';
 
 import '../app_colour.dart';
-import '../date.dart';
 
 class RoutineDetailScreen extends StatefulWidget {
   static const String routeName = '/routine-detail';
@@ -28,9 +31,10 @@ class RoutineDetailScreenState extends State<RoutineDetailScreen> {
   String? _routineId;
   String _routineTitle = "";
   RepeatSchedule _schedule = RepeatSchedule();
+  String? _categoryId;
   String _notesValue = "";
-  bool _displayOnPinned = false;
-  Date? _lastCompletedDate;
+  // The routine being edited, for the fields this screen does not change.
+  Routine? _original;
 
   @override
   void initState() {
@@ -49,11 +53,11 @@ class RoutineDetailScreenState extends State<RoutineDetailScreen> {
         ).getItemById(routineId);
         _routineId = routine.id;
         _routineTitle = routine.title;
+        _categoryId = routine.categoryId;
+        _original = routine;
         _schedule = routine.schedule;
         _shouldFocusTitleField = false;
         _notesValue = routine.notes;
-        _displayOnPinned = routine.displayOnPinned;
-        _lastCompletedDate = routine.lastCompletedDate;
       }
 
       _isInit = true;
@@ -90,13 +94,24 @@ class RoutineDetailScreenState extends State<RoutineDetailScreen> {
     _form.currentState?.save();
 
     // save item via provider and pop
+    final original = _original;
+    // Only a new schedule moves the due date; other edits leave it alone.
+    final sameSchedule =
+        original != null &&
+        jsonEncode(original.schedule.toJson()) ==
+            jsonEncode(_schedule.toJson());
     final routine = Routine(
       id: _routineId,
       title: _routineTitle,
+      categoryId: _categoryId,
       schedule: _schedule,
       notes: _notesValue,
-      displayOnPinned: _displayOnPinned,
-      lastCompletedDate: _lastCompletedDate,
+      color: original?.color ?? Colors.black,
+      displayOnPinned: original?.displayOnPinned ?? false,
+      order: original?.order ?? 0,
+      isFlagged: original?.isFlagged ?? false,
+      lastCompletedDate: original?.lastCompletedDate,
+      nextDueDateTime: sameSchedule ? original.dueDate : null,
     );
     await Provider.of<RoutineProvider>(
       context,
@@ -117,6 +132,16 @@ class RoutineDetailScreenState extends State<RoutineDetailScreen> {
 
     if (!mounted) return;
     Navigator.of(context).pop();
+  }
+
+  Future _selectCategory() async {
+    final picked = await showCategoryPicker(context);
+
+    if (picked != null) {
+      setState(() {
+        _categoryId = picked.id;
+      });
+    }
   }
 
   Future _selectSchedule() async {
@@ -168,9 +193,19 @@ class RoutineDetailScreenState extends State<RoutineDetailScreen> {
   );
 
   Widget _buildOptionsList() {
+    final category = Provider.of<CategoryProvider>(
+      context,
+    ).getCategoryOrDefault(_categoryId);
+
     return ListView(
       shrinkWrap: true, // constrain listview within remaining column space
       children: [
+        ListTile(
+          title: const Text('Category'),
+          leading: Icon(category.icon, color: AppColour.colorCustom),
+          subtitle: Text(category.title),
+          onTap: _selectCategory,
+        ),
         ListTile(
           leading: const Icon(Icons.repeat, color: AppColour.colorCustom),
           title: const Text("Repeats"),
