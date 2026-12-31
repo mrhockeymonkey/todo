@@ -10,11 +10,12 @@ import android.os.Looper
 import android.view.accessibility.AccessibilityEvent
 
 /**
- * Opens [TikTokPopupActivity] in front of TikTok at every 15 minutes of TikTok time used today.
+ * Opens [TikTokPopupActivity] in front of TikTok at regular intervals of TikTok time used today.
+ * The interval is tiktok_popup_interval_minutes, which differs per flavor.
  *
  * The accessibility events (limited to TikTok, see tiktok_popup_service.xml)
  * only tell us TikTok is being used; the time itself comes from [UsageReader].
- * Nothing polls: a single timer is set for the next 15-minute mark.
+ * Nothing polls: a single timer is set for the next mark.
  */
 class TikTokPopupService : AccessibilityService() {
     private val handler = Handler(Looper.getMainLooper())
@@ -69,14 +70,19 @@ class TikTokPopupService : AccessibilityService() {
         checkPending = false
 
         val usage = UsageReader.today(this, TIKTOK_PACKAGES).values
-        // Not in front: the next TikTok event starts the timer again.
-        if (usage.none { it.inForeground }) return
+        if (usage.none { it.inForeground }) {
+            // Behind our popup: look again, in case returning to TikTok sends no event.
+            // Otherwise it has been left, and the next TikTok event starts the timer again.
+            if (TikTokPopupActivity.isShowing) scheduleCheck(POPUP_RECHECK_MS)
+            return
+        }
 
+        val intervalMs = resources.getInteger(R.integer.tiktok_popup_interval_minutes) * 60_000L
         val totalMs = usage.sumOf { it.durationMs }
-        val reachedMark = totalMs / INTERVAL_MS
+        val reachedMark = totalMs / intervalMs
         if (reachedMark > TikTokPopupActivity.lastShownMark(this)) showPopup(reachedMark)
         // If TikTok has been left by then, the check just stops.
-        scheduleCheck((reachedMark + 1) * INTERVAL_MS - totalMs)
+        scheduleCheck((reachedMark + 1) * intervalMs - totalMs)
     }
 
     private fun showPopup(mark: Long) {
@@ -91,7 +97,7 @@ class TikTokPopupService : AccessibilityService() {
     private companion object {
         /** Keep in step with android:packageNames in tiktok_popup_service.xml. */
         val TIKTOK_PACKAGES = listOf("com.zhiliaoapp.musically", "com.ss.android.ugc.trill")
-        const val INTERVAL_MS = 15 * 60 * 1000L
         const val SETTLE_MS = 1000L
+        const val POPUP_RECHECK_MS = 5000L
     }
 }

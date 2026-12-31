@@ -1,0 +1,4 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <integer name="tiktok_popup_interval_minutes">20</integer>
+</resources>

@@ -17,7 +17,7 @@ fvm dart run flutter_launcher_icons
 
 ## App usage (proof of concept)
 
-The **App Usage** menu entry shows today's time in TikTok, Duolingo and AnkiDroid, and a popup appears over TikTok at every 15 minutes of use. Android only. Both need enabling from that screen:
+The **App Usage** menu entry shows today's time in TikTok, Duolingo and AnkiDroid, and a popup appears over TikTok at regular intervals of use: every minute in dev (for testing), every 20 minutes in prod. Android only. Both need enabling from that screen:
 
 - **Usage access**, to measure the time
 - **Accessibility**, to show the popup

@@ -70,7 +70,7 @@ class _AppUsageScreenState extends State<AppUsageScreen> {
               ),
               _permissionTile(
                 title: "Accessibility",
-                purpose: "Needed for the TikTok 15 minute popup",
+                purpose: "Needed for the TikTok popup",
                 granted: status.accessibility,
                 onEnable: _service.openAccessibilitySettings,
               ),
