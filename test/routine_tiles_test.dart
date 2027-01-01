@@ -73,7 +73,7 @@ void main() {
 
   /// Swipes the tile right, completing the shown routine.
   Future<void> swipeDone(WidgetTester tester) async {
-    await tester.drag(find.byType(Dismissible), const Offset(600, 0));
+    await tester.drag(find.byType(ListTile), const Offset(600, 0));
     await tester.pump();
     await tester.pump(const Duration(milliseconds: 250));
     await tester.pump();
@@ -144,29 +144,68 @@ void main() {
     expect(bar(tester).done, 1);
   });
 
-  testWidgets('swiping anywhere on the tile completes the shown routine', (
+  testWidgets('swiping anywhere on the tile slides away only the title', (
     tester,
   ) async {
-    final provider = await pump(tester, [due('A', 0), due('B', 1)]);
+    final provider = await pump(tester, [
+      due('A', 0),
+      due('B', 1),
+      due('C', 2),
+    ]);
     final tile = tester.getRect(find.byType(ListTile));
+    final parts = [
+      find.byType(Icon).first,
+      find.text('Default'),
+      find.byType(SegmentedBar),
+      find.byIcon(Icons.swap_horiz),
+    ];
+    final before = [for (final part in parts) tester.getTopLeft(part)];
+    final titleBefore = tester.getTopLeft(find.text('A'));
 
-    // From the icon, and from the bottom edge under the progress bar.
-    await tester.dragFrom(
-      tester.getCenter(find.byType(Icon).first),
-      const Offset(600, 0),
-    );
+    // Drag from the icon: only the title follows.
+    final gesture = await tester.startGesture(tester.getCenter(parts.first));
+    await gesture.moveBy(const Offset(40, 0));
+    await gesture.moveBy(const Offset(360, 0));
+    await tester.pump();
+    expect(tester.getTopLeft(find.text('A')).dx, greaterThan(titleBefore.dx));
+    expect(tester.getRect(find.byType(ListTile)), tile);
+    expect([for (final part in parts) tester.getTopLeft(part)], before);
+
+    await gesture.up();
     await tester.pumpAndSettle();
     expect(provider.getItemById('A').isDue, isFalse);
-    expect(find.text('B'), findsOneWidget);
-    expect(tester.getRect(find.byType(ListTile)), tile);
+    expect(tester.getTopLeft(find.text('B')), titleBefore);
 
+    // From the bottom edge, under the progress bar.
     await tester.dragFrom(
       tile.bottomCenter - const Offset(0, 2),
       const Offset(600, 0),
     );
     await tester.pumpAndSettle();
     expect(provider.getItemById('B').isDue, isFalse);
-    expect(find.byType(ListTile), findsNothing);
+    expect(find.text('C'), findsOneWidget);
+  });
+
+  testWidgets('a short swipe leaves the routine due', (tester) async {
+    final provider = await pump(tester, [due('A', 0), due('B', 1)]);
+    final titleBefore = tester.getTopLeft(find.text('A'));
+
+    await tester.drag(find.byType(ListTile), const Offset(100, 0));
+    await tester.pumpAndSettle();
+
+    expect(provider.getItemById('A').isDue, isTrue);
+    expect(tester.getTopLeft(find.text('A')), titleBefore);
+  });
+
+  testWidgets('saves a swiped routine if removed mid slide', (tester) async {
+    final provider = await pump(tester, [due('A', 0), due('B', 1)]);
+
+    await tester.drag(find.byType(ListTile), const Offset(600, 0));
+    await tester.pumpWidget(const SizedBox());
+    await tester.pumpAndSettle();
+
+    expect(tester.takeException(), isNull);
+    expect(provider.getItemById('A').isDue, isFalse);
   });
 
   testWidgets('swipes away and runs the lines once nothing is due', (

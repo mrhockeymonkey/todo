@@ -51,10 +51,13 @@ class RoutineTiles extends StatelessWidget {
 /// The routines of one category.
 ///
 /// It focuses on one due routine at a time, which can be marked done (swipe
-/// the tile right) or swapped for the next due routine. With more than one
-/// routine, a progress bar has a segment for each, filled in as routines are
-/// done (not due). Finishing the last due one swipes the tile away and runs the
-/// completion lines in the category colour.
+/// right anywhere on the tile) or swapped for the next due routine. With more
+/// than one routine, a progress bar has a segment for each, filled in as
+/// routines are done (not due).
+///
+/// A swipe slides away just the title, as the tile is staying. Swiping the last
+/// due routine takes the whole tile, like a task, and runs the completion lines
+/// in the category colour.
 class RoutineCategoryTile extends StatefulWidget {
   final Category category;
 
@@ -71,10 +74,25 @@ class RoutineCategoryTile extends StatefulWidget {
   State<RoutineCategoryTile> createState() => _RoutineCategoryTileState();
 }
 
-class _RoutineCategoryTileState extends State<RoutineCategoryTile> {
+class _RoutineCategoryTileState extends State<RoutineCategoryTile>
+    with SingleTickerProviderStateMixin {
+  // How far the title has been swiped, as a fraction of its width.
+  late final _titleSlide = AnimationController(
+    vsync: this,
+    duration: const Duration(milliseconds: 200),
+  );
+  final _titleKey = GlobalKey();
+  // Set while a swiped title is on its way out, when more drags are ignored.
+  bool _completing = false;
   int _focusIndex = 0;
   // Set once swiped away, until the routine has been saved.
   bool _dismissed = false;
+
+  @override
+  void dispose() {
+    _titleSlide.dispose();
+    super.dispose();
+  }
 
   @override
   Widget build(BuildContext context) {
@@ -95,72 +113,119 @@ class _RoutineCategoryTileState extends State<RoutineCategoryTile> {
       style: TextStyle(color: foreground),
     );
 
-    return Dismissible(
-      key: const ValueKey('routine-swipe'),
-      direction: DismissDirection.startToEnd,
-      // Only the last due routine takes the tile with it. Otherwise the tile
-      // springs back showing the next one.
-      confirmDismiss: (_) async {
-        if (due.length > 1) {
-          _markDone(focused);
-          return false;
-        }
-        // Start the lines while the tile is still laid out, as for tasks.
-        _showLines();
-        return true;
-      },
-      onDismissed: (_) async {
-        setState(() => _dismissed = true);
-        await _markDone(focused);
-        // Still here only if something else in the category has become due.
-        if (mounted) setState(() => _dismissed = false);
-      },
-      // A Material rather than ListTile.tileColor, so the colour slides away
-      // with the tile and the tap ripple draws on top of it.
-      child: Material(
-        color: widget.category.color,
-        child: ListTile(
-          textColor: foreground,
-          iconColor: foreground,
-          leading: Icon(widget.category.icon),
-          title: Text(focused.title),
-          subtitle:
-              widget.routines.length > 1
-                  ? Column(
-                    mainAxisSize: MainAxisSize.min,
-                    crossAxisAlignment: CrossAxisAlignment.stretch,
-                    children: [
-                      subtitle,
-                      const SizedBox(height: 6),
-                      SegmentedBar(
-                        done: widget.routines.length - due.length,
-                        total: widget.routines.length,
-                        filled: foreground,
-                        empty: faded,
-                      ),
-                    ],
-                  )
-                  : subtitle,
-          trailing: IconButton(
-            icon: const Icon(Icons.swap_horiz),
-            disabledColor: faded,
-            tooltip: "Next routine",
-            onPressed:
-                due.length < 2
-                    ? null
-                    : () => setState(
-                      () =>
-                          _focusIndex =
-                              (_focusIndex % due.length + 1) % due.length,
-                    ),
+    // A Material rather than ListTile.tileColor, so the colour slides away
+    // with the tile and the tap ripple draws on top of it.
+    final tile = Material(
+      color: widget.category.color,
+      child: ListTile(
+        textColor: foreground,
+        iconColor: foreground,
+        leading: Icon(widget.category.icon),
+        // The clip stops the sliding title drawing over the button.
+        title: ClipRect(
+          key: _titleKey,
+          child: SlideTransition(
+            position: Tween(
+              begin: Offset.zero,
+              end: const Offset(1, 0),
+            ).animate(_titleSlide),
+            child: SizedBox(width: double.infinity, child: Text(focused.title)),
           ),
-          onTap:
-              () => Navigator.of(
-                context,
-              ).pushNamed(RoutineDetailScreen.routeName, arguments: focused.id),
         ),
+        subtitle:
+            widget.routines.length > 1
+                ? Column(
+                  mainAxisSize: MainAxisSize.min,
+                  crossAxisAlignment: CrossAxisAlignment.stretch,
+                  children: [
+                    subtitle,
+                    const SizedBox(height: 6),
+                    SegmentedBar(
+                      done: widget.routines.length - due.length,
+                      total: widget.routines.length,
+                      filled: foreground,
+                      empty: faded,
+                    ),
+                  ],
+                )
+                : subtitle,
+        trailing: IconButton(
+          icon: const Icon(Icons.swap_horiz),
+          disabledColor: faded,
+          tooltip: "Next routine",
+          onPressed:
+              due.length < 2
+                  ? null
+                  : () => setState(
+                    () =>
+                        _focusIndex =
+                            (_focusIndex % due.length + 1) % due.length,
+                  ),
+        ),
+        onTap:
+            () => Navigator.of(
+              context,
+            ).pushNamed(RoutineDetailScreen.routeName, arguments: focused.id),
       ),
     );
+
+    // Only the last due routine takes the tile with it.
+    if (due.length == 1) {
+      return Dismissible(
+        key: const ValueKey('routine-swipe'),
+        direction: DismissDirection.startToEnd,
+        confirmDismiss: (_) async {
+          // Start the lines while the tile is still laid out, as for tasks.
+          _showLines();
+          return true;
+        },
+        onDismissed: (_) async {
+          setState(() => _dismissed = true);
+          await _markDone(focused);
+          // Still here only if something else in the category has become due.
+          if (mounted) setState(() => _dismissed = false);
+        },
+        child: tile,
+      );
+    }
+    // Dismissible can only move what it detects swipes on, so sliding just the
+    // title takes a drag detector of its own.
+    return GestureDetector(
+      onHorizontalDragUpdate: _dragTitle,
+      onHorizontalDragEnd: (details) => _releaseTitle(details, focused),
+      onHorizontalDragCancel: () {
+        if (!_completing) _titleSlide.reverse();
+      },
+      child: tile,
+    );
+  }
+
+  double get _titleWidth => _titleKey.currentContext!.size!.width;
+
+  void _dragTitle(DragUpdateDetails details) {
+    if (_completing) return;
+    // The controller stops at zero, so dragging left does nothing.
+    _titleSlide.value += details.primaryDelta! / _titleWidth;
+  }
+
+  // Completes the routine if the title was dragged far enough or flung, with
+  // the same thresholds as Dismissible. The title then slides back in.
+  Future<void> _releaseTitle(DragEndDetails details, Routine routine) async {
+    if (_completing) return;
+    final velocity = details.primaryVelocity ?? 0;
+    final flung = velocity >= 700 && _titleSlide.value > 0;
+    if (velocity <= -700 || (!flung && _titleSlide.value < 0.4)) {
+      _titleSlide.reverse();
+      return;
+    }
+    _completing = true;
+    // Read now: the routine is saved even if the tile is disposed mid slide.
+    final provider = Provider.of<RoutineProvider>(context, listen: false);
+    await _titleSlide.forward().orCancel.catchError((_) {});
+    await provider.addOrUpdate(routine.done());
+    if (!mounted) return;
+    _completing = false;
+    _titleSlide.reverse();
   }
 
   // The focus index is kept, so once the done routine leaves the due list the
