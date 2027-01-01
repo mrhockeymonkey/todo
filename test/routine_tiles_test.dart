@@ -71,6 +71,15 @@ void main() {
     return provider;
   }
 
+  /// Swipes the shown routine's title right, completing it.
+  Future<void> swipeDone(WidgetTester tester) async {
+    await tester.drag(find.byType(Dismissible), const Offset(600, 0));
+    // The title settles back before the routine is marked done.
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 250));
+    await tester.pump();
+  }
+
   SegmentedBar bar(WidgetTester tester) =>
       tester.widget<SegmentedBar>(find.byType(SegmentedBar));
 
@@ -88,7 +97,7 @@ void main() {
     expect(find.byType(RoutineCategoryTile), findsNWidgets(3));
     expect(top('Stretch'), lessThan(top('Vacuum')));
     expect(top('Vacuum'), lessThan(top('Loose')));
-    expect(find.text('Default · + 1 routine'), findsOneWidget);
+    expect(find.text('Default'), findsOneWidget);
   });
 
   testWidgets('omits categories with nothing due', (tester) async {
@@ -102,13 +111,11 @@ void main() {
     expect(find.text('Home'), findsNothing);
   });
 
-  testWidgets('focuses the first due routine and summarises the rest', (
-    tester,
-  ) async {
+  testWidgets('focuses the first due routine', (tester) async {
     await pump(tester, [due('A', 0), due('B', 1), due('C', 2), notDue('D', 3)]);
 
     expect(find.text('A'), findsOneWidget);
-    expect(find.text('Default · + 2 routines'), findsOneWidget);
+    expect(find.text('Default'), findsOneWidget);
     expect(bar(tester).total, 4);
     expect(bar(tester).done, 1);
   });
@@ -117,7 +124,6 @@ void main() {
     tester,
   ) async {
     await pump(tester, [due('A', 0), due('B', 1), notDue('C', 2)]);
-    expect(find.text('Default · + 1 routine'), findsOneWidget);
 
     await tester.tap(find.byIcon(Icons.swap_horiz));
     await tester.pump();
@@ -128,13 +134,10 @@ void main() {
     expect(find.text('A'), findsOneWidget);
   });
 
-  testWidgets('check marks the focused routine done and moves on', (
-    tester,
-  ) async {
+  testWidgets('a completed routine moves the focus on', (tester) async {
     final provider = await pump(tester, [due('A', 0), due('B', 1)]);
 
-    await tester.tap(find.byIcon(Icons.check));
-    await tester.pump();
+    await swipeDone(tester);
 
     expect(provider.getItemById('A').isDue, isFalse);
     expect(find.text('B'), findsOneWidget);
@@ -149,11 +152,11 @@ void main() {
 
     Offset at(Finder f) => tester.getTopLeft(f);
     final bar = find.byType(SegmentedBar);
-    final subtitle = find.text('Default · + 1 routine');
-    final check = find.byIcon(Icons.check);
+    final subtitle = find.text('Default');
+    final swap = find.byIcon(Icons.swap_horiz);
     final barBefore = at(bar);
     final subtitleBefore = at(subtitle);
-    final checkBefore = at(check);
+    final swapBefore = at(swap);
     final titleBefore = at(find.text('A'));
 
     // Mid-swipe only the title has moved.
@@ -164,7 +167,7 @@ void main() {
     expect(at(find.text('A')).dx, greaterThan(titleBefore.dx));
     expect(at(bar), barBefore);
     expect(at(subtitle), subtitleBefore);
-    expect(at(check), checkBefore);
+    expect(at(swap), swapBefore);
 
     await gesture.moveBy(const Offset(500, 0));
     await gesture.up();
@@ -180,8 +183,7 @@ void main() {
   ) async {
     final provider = await pump(tester, [due('A', 0)]);
 
-    await tester.tap(find.byIcon(Icons.check));
-    await tester.pump();
+    await swipeDone(tester);
     expect(find.byType(ListTile), findsOneWidget);
     expect(find.byType(CircuitAnimation), findsNothing);
 
@@ -200,8 +202,7 @@ void main() {
   ) async {
     final provider = await pump(tester, [due('A', 0)]);
 
-    await tester.tap(find.byIcon(Icons.check));
-    await tester.pump();
+    await swipeDone(tester);
     await tester.pumpWidget(const SizedBox());
     await tester.pumpAndSettle();
 
@@ -237,7 +238,7 @@ void main() {
     tester,
   ) async {
     await pump(tester, [due('a', 0), due('b', 1)]);
-    await tester.tap(find.byIcon(Icons.check));
+    await swipeDone(tester);
     await tester.pump(const Duration(milliseconds: 350));
     await tester.pump();
 

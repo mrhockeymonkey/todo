@@ -56,8 +56,8 @@ class RoutineTiles extends StatelessWidget {
 
 /// The routines of one category.
 ///
-/// It focuses on one due routine at a time, which can be marked done (check
-/// button or swipe) or swapped for the next due routine. The progress bar has a
+/// It focuses on one due routine at a time, which can be marked done (swipe
+/// the title right) or swapped for the next due routine. The progress bar has a
 /// segment per routine, filled in as routines are done (not due). Finishing the
 /// last due one swipes the tile away and runs the completion lines.
 class RoutineCategoryTile extends StatefulWidget {
@@ -91,7 +91,6 @@ class _RoutineCategoryTileState extends State<RoutineCategoryTile> {
   Widget _buildTile(BuildContext context) {
     final due = widget.routines.where((r) => r.isDue).toList();
     final focused = due[_focusIndex % due.length];
-    final others = due.length - 1;
     // White or black, whichever reads on the category colour.
     final foreground =
         ThemeData.estimateBrightnessForColor(widget.category.color) ==
@@ -106,9 +105,7 @@ class _RoutineCategoryTileState extends State<RoutineCategoryTile> {
       empty: faded,
     );
     final subtitle = Text(
-      others > 0
-          ? "${widget.category.title} · + $others routine${others == 1 ? "" : "s"}"
-          : widget.category.title,
+      widget.category.title,
       style: TextStyle(color: foreground),
     );
 
@@ -161,28 +158,18 @@ class _RoutineCategoryTileState extends State<RoutineCategoryTile> {
                     children: [subtitle, const SizedBox(height: 6), bar],
                   )
                   : subtitle,
-          trailing: Row(
-            mainAxisSize: MainAxisSize.min,
-            children: [
-              IconButton(
-                icon: const Icon(Icons.check),
-                tooltip: "Mark done",
-                onPressed: () => _markDone(focused),
-              ),
-              IconButton(
-                icon: const Icon(Icons.swap_horiz),
-                disabledColor: faded,
-                tooltip: "Next routine",
-                onPressed:
-                    due.length < 2
-                        ? null
-                        : () => setState(
-                          () =>
-                              _focusIndex =
-                                  (_focusIndex % due.length + 1) % due.length,
-                        ),
-              ),
-            ],
+          trailing: IconButton(
+            icon: const Icon(Icons.swap_horiz),
+            disabledColor: faded,
+            tooltip: "Next routine",
+            onPressed:
+                due.length < 2
+                    ? null
+                    : () => setState(
+                      () =>
+                          _focusIndex =
+                              (_focusIndex % due.length + 1) % due.length,
+                    ),
           ),
           onTap:
               () => Navigator.of(
