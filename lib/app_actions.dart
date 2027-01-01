@@ -5,9 +5,10 @@ import 'package:todo/providers/task_provider.dart';
 
 import './screens/routines_screen.dart';
 import './screens/settings_screen.dart';
+import './tools/app_usage/app_usage_screen.dart';
 import './tools/kegels/kegel_training_screen.dart';
 
-enum AppActions { routines, settings, kegels, clearCompleted }
+enum AppActions { routines, settings, kegels, appUsage, clearCompleted }
 
 class AppAction {
   final String friendlyName;
@@ -30,6 +31,8 @@ class AppActionsHelper {
           friendlyName: "Kegels",
           iconData: Icons.fitness_center,
         );
+      case AppActions.appUsage:
+        return AppAction(friendlyName: "App Usage", iconData: Icons.timer);
       case AppActions.clearCompleted:
         return AppAction(
           friendlyName: "Clear Completed",
@@ -54,6 +57,9 @@ class AppActionsHelper {
         break;
       case AppActions.kegels:
         Navigator.of(context).pushNamed(KegelTrainingScreen.routeName);
+        break;
+      case AppActions.appUsage:
+        Navigator.of(context).pushNamed(AppUsageScreen.routeName);
         break;
     }
   }

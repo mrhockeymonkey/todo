@@ -1,0 +1,5 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- Dev: short, for testing. Prod overrides it in src/prod. -->
+    <integer name="tiktok_popup_interval_minutes">1</integer>
+</resources>

@@ -1,4 +1,10 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
     <string name="app_name">Sennight (Dev)</string>
+    <string name="tiktok_popup_service_description">Shows a reminder over TikTok at regular intervals. It only notices when TikTok is opened and cannot read what is on screen.</string>
+    <plurals name="tiktok_popup_message">
+        <item quantity="one">It\'s been %d minute</item>
+        <item quantity="other">It\'s been %d minutes</item>
+    </plurals>
+    <string name="tiktok_popup_dismiss">Dismiss</string>
 </resources>

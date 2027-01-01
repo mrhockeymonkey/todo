@@ -20,6 +20,14 @@ if [ -n "${CLAUDE_ENV_FILE:-}" ]; then
   echo "export PATH=\"\$PATH:$FVM_PATH\"" >> "$CLAUDE_ENV_FILE"
 fi
 
+# Installed by the setup script too; absent in environments built before that.
+if [ -d /opt/android-sdk ]; then
+  export ANDROID_HOME=/opt/android-sdk
+  if [ -n "${CLAUDE_ENV_FILE:-}" ]; then
+    echo "export ANDROID_HOME=$ANDROID_HOME" >> "$CLAUDE_ENV_FILE"
+  fi
+fi
+
 cd "$CLAUDE_PROJECT_DIR"
 # No-op when the cached environment already has this version; fetches it when
 # .fvmrc changed since the cache was built.

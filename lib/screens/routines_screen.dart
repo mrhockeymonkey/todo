@@ -41,6 +41,7 @@ class _RoutinesScreenState extends State<RoutinesScreen> {
                 (context) => <PopupMenuEntry<AppActions>>[
                   AppActionsHelper.buildAction(AppActions.settings),
                   AppActionsHelper.buildAction(AppActions.kegels),
+                  AppActionsHelper.buildAction(AppActions.appUsage),
                 ],
           ),
         ],

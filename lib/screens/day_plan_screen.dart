@@ -88,6 +88,7 @@ class _DailyScreenState extends State<DailyScreen> with WidgetsBindingObserver {
                 AppActionsHelper.buildAction(AppActions.routines),
                 AppActionsHelper.buildAction(AppActions.settings),
                 AppActionsHelper.buildAction(AppActions.kegels),
+                AppActionsHelper.buildAction(AppActions.appUsage),
               ],
         ),
       ],

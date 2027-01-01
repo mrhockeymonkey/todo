@@ -36,6 +36,7 @@ class _TaskScreenState extends State<TasksScreen> {
                 AppActionsHelper.buildAction(AppActions.routines),
                 AppActionsHelper.buildAction(AppActions.settings),
                 AppActionsHelper.buildAction(AppActions.kegels),
+                AppActionsHelper.buildAction(AppActions.appUsage),
               ],
         ),
       ],
