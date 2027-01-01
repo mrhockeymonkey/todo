@@ -227,7 +227,7 @@ void main() {
     expect(find.byType(SegmentedBar), findsNothing);
   });
 
-  testWidgets('tiles are the same height with or without a bar', (
+  testWidgets('tiles are as tall as task tiles, with the icon centred', (
     tester,
   ) async {
     await pump(tester, [
@@ -236,9 +236,13 @@ void main() {
       due('C', 2, categoryId: 'health'),
     ]);
 
-    final tiles = find.byType(ListTile);
-    expect(tester.getSize(tiles.first).height, 72);
-    expect(tester.getSize(tiles.last).height, 72);
+    // A task tile is a one line ListTile.
+    for (final tile in find.byType(ListTile).evaluate()) {
+      final finder = find.byWidget(tile.widget);
+      expect(tester.getSize(finder).height, 56);
+      final icon = find.descendant(of: finder, matching: find.byType(Icon));
+      expect(tester.getCenter(icon.first).dy, tester.getCenter(finder).dy);
+    }
   });
 
   testWidgets('the lines end at the bottom of the list, above the tab bar', (

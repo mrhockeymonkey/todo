@@ -115,32 +115,38 @@ class _RoutineCategoryTileState extends State<RoutineCategoryTile>
       child: ListTile(
         textColor: foreground,
         iconColor: foreground,
-        // Keeps tiles with and without a progress bar the same height.
-        minTileHeight: 72,
         leading: Icon(widget.category.icon),
-        // The clip stops the sliding title drawing over the button.
-        title: ClipRect(
-          key: _titleKey,
-          child: SlideTransition(
-            position: Tween(
-              begin: Offset.zero,
-              end: const Offset(1, 0),
-            ).animate(_titleSlide),
-            child: SizedBox(width: double.infinity, child: Text(focused.title)),
-          ),
+        // The bar goes under the title rather than in the subtitle, which would
+        // make the tile taller than a task's.
+        title: Column(
+          mainAxisSize: MainAxisSize.min,
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            // The clip stops the sliding title drawing over the button.
+            ClipRect(
+              key: _titleKey,
+              child: SlideTransition(
+                position: Tween(
+                  begin: Offset.zero,
+                  end: const Offset(1, 0),
+                ).animate(_titleSlide),
+                child: SizedBox(
+                  width: double.infinity,
+                  child: Text(focused.title),
+                ),
+              ),
+            ),
+            if (widget.routines.length > 1) ...[
+              const SizedBox(height: 6),
+              SegmentedBar(
+                done: widget.routines.length - due.length,
+                total: widget.routines.length,
+                filled: foreground,
+                empty: faded,
+              ),
+            ],
+          ],
         ),
-        subtitle:
-            widget.routines.length > 1
-                ? Padding(
-                  padding: const EdgeInsets.only(top: 6),
-                  child: SegmentedBar(
-                    done: widget.routines.length - due.length,
-                    total: widget.routines.length,
-                    filled: foreground,
-                    empty: faded,
-                  ),
-                )
-                : null,
         trailing: IconButton(
           icon: const Icon(Icons.swap_horiz),
           disabledColor: faded,
