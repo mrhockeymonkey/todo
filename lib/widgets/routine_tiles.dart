@@ -108,11 +108,6 @@ class _RoutineCategoryTileState extends State<RoutineCategoryTile>
             ? Colors.white
             : Colors.black87;
     final faded = foreground.withValues(alpha: 0.35);
-    final subtitle = Text(
-      widget.category.title,
-      style: TextStyle(color: foreground),
-    );
-
     // A Material rather than ListTile.tileColor, so the colour slides away
     // with the tile and the tap ripple draws on top of it.
     final tile = Material(
@@ -120,6 +115,8 @@ class _RoutineCategoryTileState extends State<RoutineCategoryTile>
       child: ListTile(
         textColor: foreground,
         iconColor: foreground,
+        // Keeps tiles with and without a progress bar the same height.
+        minTileHeight: 72,
         leading: Icon(widget.category.icon),
         // The clip stops the sliding title drawing over the button.
         title: ClipRect(
@@ -134,21 +131,16 @@ class _RoutineCategoryTileState extends State<RoutineCategoryTile>
         ),
         subtitle:
             widget.routines.length > 1
-                ? Column(
-                  mainAxisSize: MainAxisSize.min,
-                  crossAxisAlignment: CrossAxisAlignment.stretch,
-                  children: [
-                    subtitle,
-                    const SizedBox(height: 6),
-                    SegmentedBar(
-                      done: widget.routines.length - due.length,
-                      total: widget.routines.length,
-                      filled: foreground,
-                      empty: faded,
-                    ),
-                  ],
+                ? Padding(
+                  padding: const EdgeInsets.only(top: 6),
+                  child: SegmentedBar(
+                    done: widget.routines.length - due.length,
+                    total: widget.routines.length,
+                    filled: foreground,
+                    empty: faded,
+                  ),
                 )
-                : subtitle,
+                : null,
         trailing: IconButton(
           icon: const Icon(Icons.swap_horiz),
           disabledColor: faded,
@@ -235,11 +227,18 @@ class _RoutineCategoryTileState extends State<RoutineCategoryTile>
     listen: false,
   ).addOrUpdate(routine.done());
 
+  // There's no done item for the lines to run to, so they end at the bottom of
+  // the list, just above the tab bar.
   void _showLines() {
     final box = context.findRenderObject() as RenderBox;
+    final list =
+        Scrollable.maybeOf(context)?.context.findRenderObject() as RenderBox?;
     showCompletionLines(
       context,
       source: box.localToGlobal(Offset.zero) & box.size,
+      endY:
+          list?.localToGlobal(list.size.bottomLeft(Offset.zero)).dy ??
+          MediaQuery.sizeOf(context).height,
       colour: widget.category.color,
     );
   }

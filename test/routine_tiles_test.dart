@@ -54,8 +54,9 @@ const health = Category(id: 'health', name: 'Health', order: 0);
 void main() {
   Future<_FakeRoutineProvider> pump(
     WidgetTester tester,
-    List<Routine> routines,
-  ) async {
+    List<Routine> routines, {
+    Widget screen = const Scaffold(body: RoutineTiles()),
+  }) async {
     final provider = _FakeRoutineProvider(routines);
     await tester.pumpWidget(
       MultiProvider(
@@ -65,7 +66,7 @@ void main() {
             create: (_) => _FakeCategoryProvider([home, health]),
           ),
         ],
-        child: const MaterialApp(home: Scaffold(body: RoutineTiles())),
+        child: MaterialApp(home: screen),
       ),
     );
     return provider;
@@ -96,7 +97,6 @@ void main() {
     expect(find.byType(RoutineCategoryTile), findsNWidgets(3));
     expect(top('Stretch'), lessThan(top('Vacuum')));
     expect(top('Vacuum'), lessThan(top('Loose')));
-    expect(find.text('Default'), findsOneWidget);
   });
 
   testWidgets('omits categories with nothing due', (tester) async {
@@ -106,15 +106,14 @@ void main() {
     ]);
 
     expect(find.byType(RoutineCategoryTile), findsOneWidget);
-    expect(find.text('Health'), findsOneWidget);
-    expect(find.text('Home'), findsNothing);
+    expect(find.text('B'), findsOneWidget);
+    expect(find.text('A'), findsNothing);
   });
 
   testWidgets('focuses the first due routine', (tester) async {
     await pump(tester, [due('A', 0), due('B', 1), due('C', 2), notDue('D', 3)]);
 
     expect(find.text('A'), findsOneWidget);
-    expect(find.text('Default'), findsOneWidget);
     expect(bar(tester).total, 4);
     expect(bar(tester).done, 1);
   });
@@ -155,7 +154,6 @@ void main() {
     final tile = tester.getRect(find.byType(ListTile));
     final parts = [
       find.byType(Icon).first,
-      find.text('Default'),
       find.byType(SegmentedBar),
       find.byIcon(Icons.swap_horiz),
     ];
@@ -227,6 +225,47 @@ void main() {
     await pump(tester, [due('A', 0)]);
 
     expect(find.byType(SegmentedBar), findsNothing);
+  });
+
+  testWidgets('tiles are the same height with or without a bar', (
+    tester,
+  ) async {
+    await pump(tester, [
+      due('A', 0, categoryId: 'home'),
+      due('B', 1, categoryId: 'health'),
+      due('C', 2, categoryId: 'health'),
+    ]);
+
+    final tiles = find.byType(ListTile);
+    expect(tester.getSize(tiles.first).height, 72);
+    expect(tester.getSize(tiles.last).height, 72);
+  });
+
+  testWidgets('the lines end at the bottom of the list, above the tab bar', (
+    tester,
+  ) async {
+    await pump(
+      tester,
+      [due('A', 0)],
+      screen: const Scaffold(
+        body: CustomScrollView(
+          slivers: [SliverToBoxAdapter(child: RoutineTiles())],
+        ),
+        bottomNavigationBar: SizedBox(key: Key('tabs'), height: 56),
+      ),
+    );
+
+    await swipeDone(tester);
+
+    final lines = tester.widget<CircuitAnimation>(
+      find.byType(CircuitAnimation),
+    );
+    expect(
+      lines.resolveTarget()!.top,
+      tester.getTopLeft(find.byKey(const Key('tabs'))).dy -
+          lines.options.thickness / 2,
+    );
+    await tester.pumpAndSettle();
   });
 
   testWidgets('the lines match the category colour', (tester) async {
