@@ -2,18 +2,12 @@ import 'dart:math';
 
 import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
-import 'package:todo/celebration/swipe_away.dart';
+import 'package:todo/celebration/completion_lines.dart';
 import 'package:todo/models/category.dart';
 import 'package:todo/models/routine.dart';
 import 'package:todo/providers/category_provider.dart';
 import 'package:todo/providers/routine_provider.dart';
 import 'package:todo/screens/routine_detail_screen.dart';
-
-// TEMPORARY: both placements of the progress bar, for comparison. Long press
-// any tile to switch. Remove once one is chosen.
-enum ProgressPlacement { leading, subtitle }
-
-final progressPlacement = ValueNotifier(ProgressPlacement.leading);
 
 /// A day plan tile for each category that has routines due, in category order.
 class RoutineTiles extends StatelessWidget {
@@ -57,9 +51,10 @@ class RoutineTiles extends StatelessWidget {
 /// The routines of one category.
 ///
 /// It focuses on one due routine at a time, which can be marked done (swipe
-/// the title right) or swapped for the next due routine. The progress bar has a
-/// segment per routine, filled in as routines are done (not due). Finishing the
-/// last due one swipes the tile away and runs the completion lines.
+/// the tile right) or swapped for the next due routine. With more than one
+/// routine, a progress bar has a segment for each, filled in as routines are
+/// done (not due). Finishing the last due one swipes the tile away and runs the
+/// completion lines in the category colour.
 class RoutineCategoryTile extends StatefulWidget {
   final Category category;
 
@@ -78,17 +73,14 @@ class RoutineCategoryTile extends StatefulWidget {
 
 class _RoutineCategoryTileState extends State<RoutineCategoryTile> {
   int _focusIndex = 0;
-  // Set while the tile swipes away, when further taps are ignored.
-  bool _leaving = false;
-  final _swipeAway = GlobalKey<SwipeAwayState>();
+  // Set once swiped away, until the routine has been saved.
+  bool _dismissed = false;
 
   @override
-  Widget build(BuildContext context) => ValueListenableBuilder(
-    valueListenable: progressPlacement,
-    builder: (context, _, _) => _buildTile(context),
-  );
+  Widget build(BuildContext context) {
+    // A dismissed Dismissible must not be built again.
+    if (_dismissed) return const SizedBox.shrink();
 
-  Widget _buildTile(BuildContext context) {
     final due = widget.routines.where((r) => r.isDue).toList();
     final focused = due[_focusIndex % due.length];
     // White or black, whichever reads on the category colour.
@@ -98,20 +90,31 @@ class _RoutineCategoryTileState extends State<RoutineCategoryTile> {
             ? Colors.white
             : Colors.black87;
     final faded = foreground.withValues(alpha: 0.35);
-    final bar = SegmentedBar(
-      done: widget.routines.length - due.length,
-      total: widget.routines.length,
-      filled: foreground,
-      empty: faded,
-    );
     final subtitle = Text(
       widget.category.title,
       style: TextStyle(color: foreground),
     );
 
-    return SwipeAway(
-      key: _swipeAway,
-      gapBelow: 0,
+    return Dismissible(
+      key: const ValueKey('routine-swipe'),
+      direction: DismissDirection.startToEnd,
+      // Only the last due routine takes the tile with it. Otherwise the tile
+      // springs back showing the next one.
+      confirmDismiss: (_) async {
+        if (due.length > 1) {
+          _markDone(focused);
+          return false;
+        }
+        // Start the lines while the tile is still laid out, as for tasks.
+        _showLines();
+        return true;
+      },
+      onDismissed: (_) async {
+        setState(() => _dismissed = true);
+        await _markDone(focused);
+        // Still here only if something else in the category has become due.
+        if (mounted) setState(() => _dismissed = false);
+      },
       // A Material rather than ListTile.tileColor, so the colour slides away
       // with the tile and the tap ripple draws on top of it.
       child: Material(
@@ -119,43 +122,23 @@ class _RoutineCategoryTileState extends State<RoutineCategoryTile> {
         child: ListTile(
           textColor: foreground,
           iconColor: foreground,
-          leading: SizedBox(
-            width: 40,
-            child: Column(
-              mainAxisSize: MainAxisSize.min,
-              children: [
-                Icon(widget.category.icon),
-                if (progressPlacement.value == ProgressPlacement.leading) ...[
-                  const SizedBox(height: 6),
-                  bar,
-                ],
-              ],
-            ),
-          ),
-          // Only the title slides on swipe; the ring, subtitle and buttons stay
-          // put. The clip stops the sliding text drawing over the buttons.
-          title: ClipRect(
-            child: Dismissible(
-              key: const ValueKey('routine-title'),
-              direction: DismissDirection.startToEnd,
-              // Mark the focused routine done but never dismiss the title.
-              confirmDismiss: (_) async {
-                _markDone(focused);
-                return false;
-              },
-              child: SizedBox(
-                // The whole title row is the swipe target, not just the text.
-                width: double.infinity,
-                child: Text(focused.title),
-              ),
-            ),
-          ),
+          leading: Icon(widget.category.icon),
+          title: Text(focused.title),
           subtitle:
-              progressPlacement.value == ProgressPlacement.subtitle
+              widget.routines.length > 1
                   ? Column(
                     mainAxisSize: MainAxisSize.min,
                     crossAxisAlignment: CrossAxisAlignment.stretch,
-                    children: [subtitle, const SizedBox(height: 6), bar],
+                    children: [
+                      subtitle,
+                      const SizedBox(height: 6),
+                      SegmentedBar(
+                        done: widget.routines.length - due.length,
+                        total: widget.routines.length,
+                        filled: foreground,
+                        empty: faded,
+                      ),
+                    ],
                   )
                   : subtitle,
           trailing: IconButton(
@@ -175,12 +158,6 @@ class _RoutineCategoryTileState extends State<RoutineCategoryTile> {
               () => Navigator.of(
                 context,
               ).pushNamed(RoutineDetailScreen.routeName, arguments: focused.id),
-          onLongPress:
-              () =>
-                  progressPlacement.value =
-                      progressPlacement.value == ProgressPlacement.leading
-                          ? ProgressPlacement.subtitle
-                          : ProgressPlacement.leading,
         ),
       ),
     );
@@ -188,23 +165,18 @@ class _RoutineCategoryTileState extends State<RoutineCategoryTile> {
 
   // The focus index is kept, so once the done routine leaves the due list the
   // focus moves on to the routine that followed it.
-  Future<void> _markDone(Routine routine) async {
-    if (_leaving) return;
-    final provider = Provider.of<RoutineProvider>(context, listen: false);
-    final last = widget.routines.where((r) => r.isDue).length == 1;
-    if (!last) {
-      await provider.addOrUpdate(routine.done());
-      return;
-    }
-    // Saving removes the tile, so it swipes away first. The routine is saved
-    // even if the tile is disposed part way through.
-    _leaving = true;
-    await _swipeAway.currentState?.play();
-    await provider.addOrUpdate(routine.done());
-    // Still here only if something else in the category has become due.
-    if (!mounted) return;
-    _swipeAway.currentState?.reset();
-    _leaving = false;
+  Future<void> _markDone(Routine routine) => Provider.of<RoutineProvider>(
+    context,
+    listen: false,
+  ).addOrUpdate(routine.done());
+
+  void _showLines() {
+    final box = context.findRenderObject() as RenderBox;
+    showCompletionLines(
+      context,
+      source: box.localToGlobal(Offset.zero) & box.size,
+      colour: widget.category.color,
+    );
   }
 }
 
