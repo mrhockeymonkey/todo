@@ -18,6 +18,8 @@ jobs:
   build:
     name: Android APK (${{ inputs.flavor }})
     runs-on: ubuntu-latest
+    permissions:
+      contents: read
     steps:
       - uses: actions/checkout@v4
 
@@ -25,6 +27,7 @@ jobs:
         with:
           distribution: temurin
           java-version: '17'
+          cache: gradle
 
       # .fvmrc is the single source of truth for the SDK version
       - name: Read pinned Flutter version
@@ -66,7 +69,8 @@ jobs:
         env:
           ANDROID_KEYSTORE_PASSWORD: ${{ secrets[format('ANDROID_KEYSTORE_{0}_PASSWORD', inputs.flavor)] }}
           ANDROID_KEY_ALIAS: todo-${{ inputs.flavor }}
-        run: flutter build apk --flavor ${{ inputs.flavor }} --${{ inputs.build-type }}
+        # The run number as versionCode tells builds apart on the phone
+        run: flutter build apk --flavor ${{ inputs.flavor }} --${{ inputs.build-type }} --build-number=${{ github.run_number }}
 
       # Runs after the build, which is what creates android/gradlew
       - name: Android unit tests
@@ -82,3 +86,54 @@ jobs:
           name: todo-${{ inputs.flavor }}
           path: build/app/outputs/flutter-apk/app-${{ inputs.flavor }}-${{ inputs.build-type }}.apk
           retention-days: ${{ inputs.retention-days }}
+
+  # Separate job so that only this one holds a write token. The release gets the
+  # bare .apk: download-artifact unpacks the zip used to pass it between jobs.
+  publish:
+    name: Release APK (${{ inputs.flavor }})
+    needs: build
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+      pull-requests: write
+    env:
+      GH_TOKEN: ${{ github.token }}
+      GH_REPO: ${{ github.repository }}
+      FLAVOR: ${{ inputs.flavor }}
+      TAG: ${{ inputs.flavor }}-${{ github.run_number }}
+      SHA: ${{ github.event.pull_request.head.sha || github.sha }}
+      PR: ${{ github.event.pull_request.number }}
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          name: todo-${{ inputs.flavor }}
+
+      - name: Publish release
+        run: |
+          apk="todo-$TAG.apk"
+          mv app-*.apk "$apk"
+          if gh release view "$TAG" >/dev/null 2>&1; then
+            gh release upload "$TAG" "$apk" --clobber # job re-run
+          else
+            if [ "$FLAVOR" = dev ]; then flags="--prerelease --latest=false"; else flags="--latest"; fi
+            gh release create "$TAG" "$apk" --target "$SHA" --title "$TAG${PR:+ (PR #$PR)}" --notes "Built from $SHA" $flags
+          fi
+
+      # Post the new link before deleting the old one, so the PR always has one
+      - name: Replace PR comment
+        if: inputs.flavor == 'dev'
+        run: |
+          marker='<!-- dev-apk -->'
+          old=$(gh api "repos/$GH_REPO/issues/$PR/comments" --paginate \
+            --jq ".[] | select(.user.login == \"github-actions[bot]\" and (.body | startswith(\"$marker\"))) | .id")
+          url="https://github.com/$GH_REPO/releases/download/$TAG/todo-$TAG.apk"
+          gh pr comment "$PR" --body "$marker
+          **Dev APK:** [todo-$TAG.apk]($url), built from $SHA"
+          for id in $old; do gh api -X DELETE "repos/$GH_REPO/issues/comments/$id"; done
+
+      - name: Keep the 10 newest dev releases
+        if: inputs.flavor == 'dev'
+        run: |
+          gh release list --limit 100 --json tagName --jq '.[].tagName | select(startswith("dev-"))' \
+            | sort -t- -k2 -nr | tail -n +11 \
+            | xargs -r -I{} gh release delete {} --yes --cleanup-tag

@@ -1,14 +1,22 @@
 name: Build
 
 on:
+  pull_request:
+    types: [opened, synchronize, reopened]
   push:
-    branches:
-      - '**'
+    branches: [master]
 
 jobs:
   build-dev:
     name: Dev
-    if: github.ref != 'refs/heads/master'
+    # Fork PRs don't get the signing secrets
+    if: github.event_name == 'pull_request' && github.event.pull_request.head.repo.full_name == github.repository
+    concurrency:
+      group: dev-${{ github.event.pull_request.number }}
+      cancel-in-progress: true
+    permissions:
+      contents: write
+      pull-requests: write
     uses: ./.github/workflows/build-flavor.yml
     with:
       flavor: dev
@@ -18,7 +26,10 @@ jobs:
 
   build-prod:
     name: Prod
-    if: github.ref == 'refs/heads/master'
+    if: github.event_name == 'push'
+    permissions:
+      contents: write
+      pull-requests: write
     uses: ./.github/workflows/build-flavor.yml
     with:
       flavor: prod
