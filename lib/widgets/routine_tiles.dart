@@ -2,7 +2,6 @@ import 'dart:math';
 
 import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
-import 'package:todo/app_colour.dart';
 import 'package:todo/celebration/swipe_away.dart';
 import 'package:todo/models/category.dart';
 import 'package:todo/models/routine.dart';
@@ -82,64 +81,82 @@ class _RoutineCategoryTileState extends State<RoutineCategoryTile> {
     final due = widget.routines.where((r) => r.isDue).toList();
     final focused = due[_focusIndex % due.length];
     final others = due.length - 1;
+    // White or black, whichever reads on the category colour.
+    final foreground =
+        ThemeData.estimateBrightnessForColor(widget.category.color) ==
+                Brightness.dark
+            ? Colors.white
+            : Colors.black87;
+    final faded = foreground.withValues(alpha: 0.35);
 
     return SwipeAway(
       key: _swipeAway,
       gapBelow: 0,
-      child: ListTile(
-        leading: SegmentedRing(
-          done: widget.routines.length - due.length,
-          total: widget.routines.length,
-        ),
-        // Only the title slides on swipe; the ring, subtitle and buttons stay
-        // put. The clip stops the sliding text drawing over the buttons.
-        title: ClipRect(
-          child: Dismissible(
-            key: const ValueKey('routine-title'),
-            direction: DismissDirection.startToEnd,
-            // Mark the focused routine done but never dismiss the title.
-            confirmDismiss: (_) async {
-              _markDone(focused);
-              return false;
-            },
-            child: SizedBox(
-              // The whole title row is the swipe target, not just the text.
-              width: double.infinity,
-              child: Text(focused.title),
+      // A Material rather than ListTile.tileColor, so the colour slides away
+      // with the tile and the tap ripple draws on top of it.
+      child: Material(
+        color: widget.category.color,
+        child: ListTile(
+          textColor: foreground,
+          iconColor: foreground,
+          leading: SegmentedRing(
+            done: widget.routines.length - due.length,
+            total: widget.routines.length,
+            filled: foreground,
+            empty: faded,
+          ),
+          // Only the title slides on swipe; the ring, subtitle and buttons stay
+          // put. The clip stops the sliding text drawing over the buttons.
+          title: ClipRect(
+            child: Dismissible(
+              key: const ValueKey('routine-title'),
+              direction: DismissDirection.startToEnd,
+              // Mark the focused routine done but never dismiss the title.
+              confirmDismiss: (_) async {
+                _markDone(focused);
+                return false;
+              },
+              child: SizedBox(
+                // The whole title row is the swipe target, not just the text.
+                width: double.infinity,
+                child: Text(focused.title),
+              ),
             ),
           ),
+          subtitle: Text(
+            style: TextStyle(color: foreground),
+            others > 0
+                ? "${widget.category.title} · + $others routine${others == 1 ? "" : "s"}"
+                : widget.category.title,
+          ),
+          trailing: Row(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              IconButton(
+                icon: const Icon(Icons.check),
+                tooltip: "Mark done",
+                onPressed: () => _markDone(focused),
+              ),
+              IconButton(
+                icon: const Icon(Icons.swap_horiz),
+                disabledColor: faded,
+                tooltip: "Next routine",
+                onPressed:
+                    due.length < 2
+                        ? null
+                        : () => setState(
+                          () =>
+                              _focusIndex =
+                                  (_focusIndex % due.length + 1) % due.length,
+                        ),
+              ),
+            ],
+          ),
+          onTap:
+              () => Navigator.of(
+                context,
+              ).pushNamed(RoutineDetailScreen.routeName, arguments: focused.id),
         ),
-        subtitle: Text(
-          others > 0
-              ? "${widget.category.title} · + $others routine${others == 1 ? "" : "s"}"
-              : widget.category.title,
-        ),
-        trailing: Row(
-          mainAxisSize: MainAxisSize.min,
-          children: [
-            IconButton(
-              icon: const Icon(Icons.check),
-              tooltip: "Mark done",
-              onPressed: () => _markDone(focused),
-            ),
-            IconButton(
-              icon: const Icon(Icons.swap_horiz),
-              tooltip: "Next routine",
-              onPressed:
-                  due.length < 2
-                      ? null
-                      : () => setState(
-                        () =>
-                            _focusIndex =
-                                (_focusIndex % due.length + 1) % due.length,
-                      ),
-            ),
-          ],
-        ),
-        onTap:
-            () => Navigator.of(
-              context,
-            ).pushNamed(RoutineDetailScreen.routeName, arguments: focused.id),
       ),
     );
   }
@@ -172,7 +189,16 @@ class SegmentedRing extends StatelessWidget {
   final int done;
   final int total;
 
-  const SegmentedRing({super.key, required this.done, required this.total});
+  final Color filled;
+  final Color empty;
+
+  const SegmentedRing({
+    super.key,
+    required this.done,
+    required this.total,
+    required this.filled,
+    required this.empty,
+  });
 
   @override
   Widget build(BuildContext context) {
@@ -183,8 +209,8 @@ class SegmentedRing extends StatelessWidget {
         painter: _SegmentedRingPainter(
           done: done,
           total: total,
-          filled: AppColour.colorCustom,
-          empty: Colors.grey[300]!,
+          filled: filled,
+          empty: empty,
         ),
       ),
     );
