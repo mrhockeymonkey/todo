@@ -18,6 +18,8 @@ jobs:
   build:
     name: Android APK (${{ inputs.flavor }})
     runs-on: ubuntu-latest
+    permissions:
+      contents: read
     steps:
       - uses: actions/checkout@v4
 
@@ -25,6 +27,7 @@ jobs:
         with:
           distribution: temurin
           java-version: '17'
+          cache: gradle
 
       # .fvmrc is the single source of truth for the SDK version
       - name: Read pinned Flutter version
@@ -66,7 +69,8 @@ jobs:
         env:
           ANDROID_KEYSTORE_PASSWORD: ${{ secrets[format('ANDROID_KEYSTORE_{0}_PASSWORD', inputs.flavor)] }}
           ANDROID_KEY_ALIAS: todo-${{ inputs.flavor }}
-        run: flutter build apk --flavor ${{ inputs.flavor }} --${{ inputs.build-type }}
+        # The run number as versionCode tells builds apart on the phone
+        run: flutter build apk --flavor ${{ inputs.flavor }} --${{ inputs.build-type }} --build-number=${{ github.run_number }}
 
       # Runs after the build, which is what creates android/gradlew
       - name: Android unit tests
@@ -82,3 +86,64 @@ jobs:
           name: todo-${{ inputs.flavor }}
           path: build/app/outputs/flutter-apk/app-${{ inputs.flavor }}-${{ inputs.build-type }}.apk
           retention-days: ${{ inputs.retention-days }}
+
+  # Separate job so that only this one holds a write token. The release gets the
+  # bare .apk: download-artifact unpacks the zip used to pass it between jobs.
+  publish:
+    name: Release APK (${{ inputs.flavor }})
+    needs: build
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+      pull-requests: write
+    env:
+      GH_TOKEN: ${{ github.token }}
+      GH_REPO: ${{ github.repository }}
+      FLAVOR: ${{ inputs.flavor }}
+      # One rolling release per PR, and one for prod
+      TAG: ${{ inputs.flavor == 'dev' && format('pr-{0}', github.event.pull_request.number) || 'prod' }}
+      APK: ${{ inputs.flavor == 'dev' && format('todo-dev-pr{0}-build{1}.apk', github.event.pull_request.number, github.run_number) || format('todo-prod-build{0}.apk', github.run_number) }}
+      SHA: ${{ github.event.pull_request.head.sha || github.sha }}
+      PR: ${{ github.event.pull_request.number }}
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          name: todo-${{ inputs.flavor }}
+
+      # The PR's pre-release is recreated each time, so its tag is on the commit that was built
+      - name: Recreate PR pre-release
+        if: inputs.flavor == 'dev'
+        run: |
+          mv app-*.apk "$APK"
+          if gh release view "$TAG" >/dev/null 2>&1; then
+            gh release delete "$TAG" --yes --cleanup-tag
+          fi
+          gh release create "$TAG" "$APK" --target "$SHA" --prerelease --latest=false \
+            --title "PR #$PR dev build ${{ github.run_number }}" --notes "Built from $SHA"
+
+      # Prod is updated in place. The new APK goes up before older ones are deleted
+      - name: Update prod release
+        if: inputs.flavor == 'prod'
+        run: |
+          mv app-*.apk "$APK"
+          title="prod build ${{ github.run_number }}"
+          if gh release view "$TAG" >/dev/null 2>&1; then
+            gh release upload "$TAG" "$APK" --clobber
+            gh release edit "$TAG" --title "$title" --notes "Built from $SHA"
+          else
+            gh release create "$TAG" "$APK" --latest --title "$title" --notes "Built from $SHA"
+          fi
+          gh release view "$TAG" --json assets --jq ".assets[].name | select(. != \"$APK\")" \
+            | xargs -r -I{} gh release delete-asset "$TAG" {} --yes
+
+      # Post the new link before deleting the old one, so a failure leaves a comment behind
+      - name: Replace PR comment
+        if: inputs.flavor == 'dev'
+        run: |
+          marker='<!-- dev-apk -->'
+          old=$(gh api "repos/$GH_REPO/issues/$PR/comments" --paginate \
+            --jq ".[] | select(.user.login == \"github-actions[bot]\" and (.body | startswith(\"$marker\"))) | .id")
+          url="https://github.com/$GH_REPO/releases/download/$TAG/$APK"
+          gh pr comment "$PR" --body "$marker
+          **Dev APK:** [$APK]($url), built from $SHA"
+          for id in $old; do gh api -X DELETE "repos/$GH_REPO/issues/comments/$id"; done
