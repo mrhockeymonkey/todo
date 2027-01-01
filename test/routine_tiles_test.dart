@@ -54,8 +54,9 @@ const health = Category(id: 'health', name: 'Health', order: 0);
 void main() {
   Future<_FakeRoutineProvider> pump(
     WidgetTester tester,
-    List<Routine> routines,
-  ) async {
+    List<Routine> routines, {
+    Widget screen = const Scaffold(body: RoutineTiles()),
+  }) async {
     final provider = _FakeRoutineProvider(routines);
     await tester.pumpWidget(
       MultiProvider(
@@ -65,14 +66,22 @@ void main() {
             create: (_) => _FakeCategoryProvider([home, health]),
           ),
         ],
-        child: const MaterialApp(home: Scaffold(body: RoutineTiles())),
+        child: MaterialApp(home: screen),
       ),
     );
     return provider;
   }
 
-  SegmentedRing ring(WidgetTester tester) =>
-      tester.widget<SegmentedRing>(find.byType(SegmentedRing));
+  /// Swipes the tile right, completing the shown routine.
+  Future<void> swipeDone(WidgetTester tester) async {
+    await tester.drag(find.byType(ListTile), const Offset(600, 0));
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 250));
+    await tester.pump();
+  }
+
+  SegmentedBar bar(WidgetTester tester) =>
+      tester.widget<SegmentedBar>(find.byType(SegmentedBar));
 
   testWidgets('shows a tile per category with routines due, in order', (
     tester,
@@ -88,7 +97,6 @@ void main() {
     expect(find.byType(RoutineCategoryTile), findsNWidgets(3));
     expect(top('Stretch'), lessThan(top('Vacuum')));
     expect(top('Vacuum'), lessThan(top('Loose')));
-    expect(find.text('Default · + 1 routine'), findsOneWidget);
   });
 
   testWidgets('omits categories with nothing due', (tester) async {
@@ -98,26 +106,22 @@ void main() {
     ]);
 
     expect(find.byType(RoutineCategoryTile), findsOneWidget);
-    expect(find.text('Health'), findsOneWidget);
-    expect(find.text('Home'), findsNothing);
+    expect(find.text('B'), findsOneWidget);
+    expect(find.text('A'), findsNothing);
   });
 
-  testWidgets('focuses the first due routine and summarises the rest', (
-    tester,
-  ) async {
+  testWidgets('focuses the first due routine', (tester) async {
     await pump(tester, [due('A', 0), due('B', 1), due('C', 2), notDue('D', 3)]);
 
     expect(find.text('A'), findsOneWidget);
-    expect(find.text('Default · + 2 routines'), findsOneWidget);
-    expect(ring(tester).total, 4);
-    expect(ring(tester).done, 1);
+    expect(bar(tester).total, 4);
+    expect(bar(tester).done, 1);
   });
 
   testWidgets('swap cycles the focus through due routines and wraps', (
     tester,
   ) async {
     await pump(tester, [due('A', 0), due('B', 1), notDue('C', 2)]);
-    expect(find.text('Default · + 1 routine'), findsOneWidget);
 
     await tester.tap(find.byIcon(Icons.swap_horiz));
     await tester.pump();
@@ -128,85 +132,156 @@ void main() {
     expect(find.text('A'), findsOneWidget);
   });
 
-  testWidgets('check marks the focused routine done and moves on', (
-    tester,
-  ) async {
+  testWidgets('a completed routine moves the focus on', (tester) async {
     final provider = await pump(tester, [due('A', 0), due('B', 1)]);
 
-    await tester.tap(find.byIcon(Icons.check));
-    await tester.pump();
+    await swipeDone(tester);
 
     expect(provider.getItemById('A').isDue, isFalse);
     expect(find.text('B'), findsOneWidget);
-    expect(ring(tester).total, 2);
-    expect(ring(tester).done, 1);
+    expect(bar(tester).total, 2);
+    expect(bar(tester).done, 1);
   });
 
-  testWidgets('swiping marks the focused routine done but keeps the tile', (
+  testWidgets('swiping anywhere on the tile slides away only the title', (
     tester,
   ) async {
-    final provider = await pump(tester, [due('A', 0), due('B', 1)]);
+    final provider = await pump(tester, [
+      due('A', 0),
+      due('B', 1),
+      due('C', 2),
+    ]);
+    final tile = tester.getRect(find.byType(ListTile));
+    final parts = [
+      find.byType(Icon).first,
+      find.byType(SegmentedBar),
+      find.byIcon(Icons.swap_horiz),
+    ];
+    final before = [for (final part in parts) tester.getTopLeft(part)];
+    final titleBefore = tester.getTopLeft(find.text('A'));
 
-    Offset at(Finder f) => tester.getTopLeft(f);
-    final ring = find.byType(SegmentedRing);
-    final subtitle = find.text('Default · + 1 routine');
-    final check = find.byIcon(Icons.check);
-    final ringBefore = at(ring);
-    final subtitleBefore = at(subtitle);
-    final checkBefore = at(check);
-    final titleBefore = at(find.text('A'));
-
-    // Mid-swipe only the title has moved.
-    final gesture = await tester.startGesture(tester.getCenter(find.text('A')));
+    // Drag from the icon: only the title follows.
+    final gesture = await tester.startGesture(tester.getCenter(parts.first));
     await gesture.moveBy(const Offset(40, 0));
-    await gesture.moveBy(const Offset(60, 0));
+    await gesture.moveBy(const Offset(360, 0));
     await tester.pump();
-    expect(at(find.text('A')).dx, greaterThan(titleBefore.dx));
-    expect(at(ring), ringBefore);
-    expect(at(subtitle), subtitleBefore);
-    expect(at(check), checkBefore);
+    expect(tester.getTopLeft(find.text('A')).dx, greaterThan(titleBefore.dx));
+    expect(tester.getRect(find.byType(ListTile)), tile);
+    expect([for (final part in parts) tester.getTopLeft(part)], before);
 
-    await gesture.moveBy(const Offset(500, 0));
     await gesture.up();
     await tester.pumpAndSettle();
-
-    expect(tester.takeException(), isNull);
     expect(provider.getItemById('A').isDue, isFalse);
-    expect(find.text('B'), findsOneWidget);
-  });
+    expect(tester.getTopLeft(find.text('B')), titleBefore);
 
-  testWidgets('swipes away then runs the lines once nothing is due', (
-    tester,
-  ) async {
-    final provider = await pump(tester, [due('A', 0)]);
-
-    await tester.tap(find.byIcon(Icons.check));
-    await tester.pump();
-    expect(find.byType(ListTile), findsOneWidget);
-    expect(find.byType(CircuitAnimation), findsNothing);
-
-    await tester.pump(const Duration(milliseconds: 350));
-    await tester.pump();
-    expect(provider.getItemById('A').isDue, isFalse);
-    expect(find.byType(ListTile), findsNothing);
-    expect(find.byType(CircuitAnimation), findsOneWidget);
-
+    // From the bottom edge, under the progress bar.
+    await tester.dragFrom(
+      tile.bottomCenter - const Offset(0, 2),
+      const Offset(600, 0),
+    );
     await tester.pumpAndSettle();
-    expect(find.byType(CircuitAnimation), findsNothing);
+    expect(provider.getItemById('B').isDue, isFalse);
+    expect(find.text('C'), findsOneWidget);
   });
 
-  testWidgets('saves the last routine if removed while swiping away', (
-    tester,
-  ) async {
-    final provider = await pump(tester, [due('A', 0)]);
+  testWidgets('a short swipe leaves the routine due', (tester) async {
+    final provider = await pump(tester, [due('A', 0), due('B', 1)]);
+    final titleBefore = tester.getTopLeft(find.text('A'));
 
-    await tester.tap(find.byIcon(Icons.check));
-    await tester.pump();
+    await tester.drag(find.byType(ListTile), const Offset(100, 0));
+    await tester.pumpAndSettle();
+
+    expect(provider.getItemById('A').isDue, isTrue);
+    expect(tester.getTopLeft(find.text('A')), titleBefore);
+  });
+
+  testWidgets('saves a swiped routine if removed mid slide', (tester) async {
+    final provider = await pump(tester, [due('A', 0), due('B', 1)]);
+
+    await tester.drag(find.byType(ListTile), const Offset(600, 0));
     await tester.pumpWidget(const SizedBox());
     await tester.pumpAndSettle();
 
     expect(tester.takeException(), isNull);
     expect(provider.getItemById('A').isDue, isFalse);
+  });
+
+  testWidgets('swipes away and runs the lines once nothing is due', (
+    tester,
+  ) async {
+    final provider = await pump(tester, [due('A', 0)]);
+
+    await swipeDone(tester);
+    expect(find.byType(CircuitAnimation), findsOneWidget);
+
+    await tester.pumpAndSettle();
+    expect(tester.takeException(), isNull);
+    expect(provider.getItemById('A').isDue, isFalse);
+    expect(find.byType(ListTile), findsNothing);
+    expect(find.byType(CircuitAnimation), findsNothing);
+  });
+
+  testWidgets('shows no progress bar for a lone routine', (tester) async {
+    await pump(tester, [due('A', 0)]);
+
+    expect(find.byType(SegmentedBar), findsNothing);
+  });
+
+  testWidgets('tiles are as tall as task tiles, with the icon centred', (
+    tester,
+  ) async {
+    await pump(tester, [
+      due('A', 0, categoryId: 'home'),
+      due('B', 1, categoryId: 'health'),
+      due('C', 2, categoryId: 'health'),
+    ]);
+
+    // A task tile is a one line ListTile.
+    for (final tile in find.byType(ListTile).evaluate()) {
+      final finder = find.byWidget(tile.widget);
+      expect(tester.getSize(finder).height, 56);
+      final icon = find.descendant(of: finder, matching: find.byType(Icon));
+      expect(tester.getCenter(icon.first).dy, tester.getCenter(finder).dy);
+    }
+  });
+
+  testWidgets('the lines end at the bottom of the list, above the tab bar', (
+    tester,
+  ) async {
+    await pump(
+      tester,
+      [due('A', 0)],
+      screen: const Scaffold(
+        body: CustomScrollView(
+          slivers: [SliverToBoxAdapter(child: RoutineTiles())],
+        ),
+        bottomNavigationBar: SizedBox(key: Key('tabs'), height: 56),
+      ),
+    );
+
+    await swipeDone(tester);
+
+    final lines = tester.widget<CircuitAnimation>(
+      find.byType(CircuitAnimation),
+    );
+    expect(
+      lines.resolveTarget()!.top,
+      tester.getTopLeft(find.byKey(const Key('tabs'))).dy -
+          lines.options.thickness / 2,
+    );
+    await tester.pumpAndSettle();
+  });
+
+  testWidgets('the lines match the category colour', (tester) async {
+    await pump(tester, [due('A', 0, categoryId: 'home')]);
+
+    await swipeDone(tester);
+
+    final lines = tester.widget<CircuitAnimation>(
+      find.byType(CircuitAnimation),
+    );
+    expect(lines.request.colour, home.color);
+    await tester.pumpAndSettle();
   });
 
   testWidgets('is empty when no routines are due', (tester) async {
@@ -219,7 +294,7 @@ void main() {
     tester,
   ) async {
     await pump(tester, [due('a', 0), due('b', 1)]);
-    await tester.tap(find.byIcon(Icons.check));
+    await swipeDone(tester);
     await tester.pump(const Duration(milliseconds: 350));
     await tester.pump();
 
