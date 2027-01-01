@@ -71,8 +71,8 @@ void main() {
     return provider;
   }
 
-  SegmentedRing ring(WidgetTester tester) =>
-      tester.widget<SegmentedRing>(find.byType(SegmentedRing));
+  SegmentedBar bar(WidgetTester tester) =>
+      tester.widget<SegmentedBar>(find.byType(SegmentedBar));
 
   testWidgets('shows a tile per category with routines due, in order', (
     tester,
@@ -109,8 +109,8 @@ void main() {
 
     expect(find.text('A'), findsOneWidget);
     expect(find.text('Default · + 2 routines'), findsOneWidget);
-    expect(ring(tester).total, 4);
-    expect(ring(tester).done, 1);
+    expect(bar(tester).total, 4);
+    expect(bar(tester).done, 1);
   });
 
   testWidgets('swap cycles the focus through due routines and wraps', (
@@ -138,8 +138,8 @@ void main() {
 
     expect(provider.getItemById('A').isDue, isFalse);
     expect(find.text('B'), findsOneWidget);
-    expect(ring(tester).total, 2);
-    expect(ring(tester).done, 1);
+    expect(bar(tester).total, 2);
+    expect(bar(tester).done, 1);
   });
 
   testWidgets('swiping marks the focused routine done but keeps the tile', (
@@ -148,10 +148,10 @@ void main() {
     final provider = await pump(tester, [due('A', 0), due('B', 1)]);
 
     Offset at(Finder f) => tester.getTopLeft(f);
-    final ring = find.byType(SegmentedRing);
+    final bar = find.byType(SegmentedBar);
     final subtitle = find.text('Default · + 1 routine');
     final check = find.byIcon(Icons.check);
-    final ringBefore = at(ring);
+    final barBefore = at(bar);
     final subtitleBefore = at(subtitle);
     final checkBefore = at(check);
     final titleBefore = at(find.text('A'));
@@ -162,7 +162,7 @@ void main() {
     await gesture.moveBy(const Offset(60, 0));
     await tester.pump();
     expect(at(find.text('A')).dx, greaterThan(titleBefore.dx));
-    expect(at(ring), ringBefore);
+    expect(at(bar), barBefore);
     expect(at(subtitle), subtitleBefore);
     expect(at(check), checkBefore);
 
@@ -207,6 +207,24 @@ void main() {
 
     expect(tester.takeException(), isNull);
     expect(provider.getItemById('A').isDue, isFalse);
+  });
+
+  testWidgets('long press moves the progress bar to the subtitle and back', (
+    tester,
+  ) async {
+    addTearDown(() => progressPlacement.value = ProgressPlacement.leading);
+    await pump(tester, [due('A', 0), due('B', 1)]);
+    double left() => tester.getTopLeft(find.byType(SegmentedBar)).dx;
+    final inLeading = left();
+
+    await tester.longPress(find.byType(ListTile));
+    await tester.pumpAndSettle();
+    expect(left(), greaterThan(inLeading));
+    expect(find.byType(SegmentedBar), findsOneWidget);
+
+    await tester.longPress(find.byType(ListTile));
+    await tester.pumpAndSettle();
+    expect(left(), inLeading);
   });
 
   testWidgets('is empty when no routines are due', (tester) async {
