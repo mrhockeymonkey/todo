@@ -100,7 +100,9 @@ jobs:
       GH_TOKEN: ${{ github.token }}
       GH_REPO: ${{ github.repository }}
       FLAVOR: ${{ inputs.flavor }}
-      TAG: ${{ inputs.flavor }}-${{ github.run_number }}
+      # One rolling release per PR, and one for prod
+      TAG: ${{ inputs.flavor == 'dev' && format('pr-{0}', github.event.pull_request.number) || 'prod' }}
+      APK: ${{ inputs.flavor == 'dev' && format('todo-dev-pr{0}-build{1}.apk', github.event.pull_request.number, github.run_number) || format('todo-prod-build{0}.apk', github.run_number) }}
       SHA: ${{ github.event.pull_request.head.sha || github.sha }}
       PR: ${{ github.event.pull_request.number }}
     steps:
@@ -108,16 +110,20 @@ jobs:
         with:
           name: todo-${{ inputs.flavor }}
 
+      # The new APK is uploaded before older ones are deleted, so the release is never empty
       - name: Publish release
         run: |
-          apk="todo-$TAG.apk"
-          mv app-*.apk "$apk"
+          mv app-*.apk "$APK"
+          title="${PR:+PR #$PR }$FLAVOR build ${{ github.run_number }}"
           if gh release view "$TAG" >/dev/null 2>&1; then
-            gh release upload "$TAG" "$apk" --clobber # job re-run
+            gh release upload "$TAG" "$APK" --clobber
+            gh release edit "$TAG" --title "$title" --notes "Built from $SHA"
           else
             if [ "$FLAVOR" = dev ]; then flags="--prerelease --latest=false"; else flags="--latest"; fi
-            gh release create "$TAG" "$apk" --target "$SHA" --title "$TAG${PR:+ (PR #$PR)}" --notes "Built from $SHA" $flags
+            gh release create "$TAG" "$APK" --title "$title" --notes "Built from $SHA" $flags
           fi
+          gh release view "$TAG" --json assets --jq ".assets[].name | select(. != \"$APK\")" \
+            | xargs -r -I{} gh release delete-asset "$TAG" {} --yes
 
       # Post the new link before deleting the old one, so the PR always has one
       - name: Replace PR comment
@@ -126,14 +132,7 @@ jobs:
           marker='<!-- dev-apk -->'
           old=$(gh api "repos/$GH_REPO/issues/$PR/comments" --paginate \
             --jq ".[] | select(.user.login == \"github-actions[bot]\" and (.body | startswith(\"$marker\"))) | .id")
-          url="https://github.com/$GH_REPO/releases/download/$TAG/todo-$TAG.apk"
+          url="https://github.com/$GH_REPO/releases/download/$TAG/$APK"
           gh pr comment "$PR" --body "$marker
-          **Dev APK:** [todo-$TAG.apk]($url), built from $SHA"
+          **Dev APK:** [$APK]($url), built from $SHA"
           for id in $old; do gh api -X DELETE "repos/$GH_REPO/issues/comments/$id"; done
-
-      - name: Keep the 10 newest dev releases
-        if: inputs.flavor == 'dev'
-        run: |
-          gh release list --limit 100 --json tagName --jq '.[].tagName | select(startswith("dev-"))' \
-            | sort -t- -k2 -nr | tail -n +11 \
-            | xargs -r -I{} gh release delete {} --yes --cleanup-tag

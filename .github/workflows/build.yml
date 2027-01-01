@@ -2,7 +2,7 @@ name: Build
 
 on:
   pull_request:
-    types: [opened, synchronize, reopened]
+    types: [opened, synchronize, reopened, closed]
   push:
     branches: [master]
 
@@ -10,7 +10,7 @@ jobs:
   build-dev:
     name: Dev
     # Fork PRs don't get the signing secrets
-    if: github.event_name == 'pull_request' && github.event.pull_request.head.repo.full_name == github.repository
+    if: github.event_name == 'pull_request' && github.event.action != 'closed' && github.event.pull_request.head.repo.full_name == github.repository
     concurrency:
       group: dev-${{ github.event.pull_request.number }}
       cancel-in-progress: true
@@ -27,6 +27,9 @@ jobs:
   build-prod:
     name: Prod
     if: github.event_name == 'push'
+    # Queued so that an older build can't finish last and replace a newer one
+    concurrency:
+      group: prod
     permissions:
       contents: write
       pull-requests: write
@@ -35,3 +38,29 @@ jobs:
       flavor: prod
       build-type: release
     secrets: inherit
+
+  # A closed PR's APK and its link are no longer needed
+  cleanup-dev:
+    name: Remove dev release
+    if: github.event.action == 'closed' && github.event.pull_request.head.repo.full_name == github.repository
+    runs-on: ubuntu-latest
+    # Same group as build-dev, so a build still running is cancelled
+    concurrency:
+      group: dev-${{ github.event.pull_request.number }}
+      cancel-in-progress: true
+    permissions:
+      contents: write
+      pull-requests: write
+    env:
+      GH_TOKEN: ${{ github.token }}
+      GH_REPO: ${{ github.repository }}
+      PR: ${{ github.event.pull_request.number }}
+    steps:
+      - name: Delete release and comment
+        run: |
+          if gh release view "pr-$PR" >/dev/null 2>&1; then
+            gh release delete "pr-$PR" --yes --cleanup-tag
+          fi
+          gh api "repos/$GH_REPO/issues/$PR/comments" --paginate \
+            --jq '.[] | select(.user.login == "github-actions[bot]" and (.body | startswith("<!-- dev-apk -->"))) | .id' \
+            | xargs -r -I{} gh api -X DELETE "repos/$GH_REPO/issues/comments/{}"
