@@ -245,16 +245,14 @@ void main() {
     }
   });
 
-  testWidgets('the lines end at the bottom of the list, above the tab bar', (
+  testWidgets('the lines end at the bottom of the tiles, above the tab bar', (
     tester,
   ) async {
     await pump(
       tester,
       [due('A', 0)],
       screen: const Scaffold(
-        body: CustomScrollView(
-          slivers: [SliverToBoxAdapter(child: RoutineTiles())],
-        ),
+        body: Column(children: [Spacer(), RoutineTiles()]),
         bottomNavigationBar: SizedBox(key: Key('tabs'), height: 56),
       ),
     );

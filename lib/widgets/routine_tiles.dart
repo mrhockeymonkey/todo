@@ -1,6 +1,7 @@
 import 'dart:math';
 
 import 'package:flutter/material.dart';
+import 'package:flutter/rendering.dart';
 import 'package:provider/provider.dart';
 import 'package:todo/celebration/completion_lines.dart';
 import 'package:todo/models/category.dart';
@@ -221,17 +222,15 @@ class _RoutineCategoryTileState extends State<RoutineCategoryTile>
   ).addOrUpdate(routine.done());
 
   // There's no done item for the lines to run to, so they end at the bottom of
-  // the list, just above the tab bar.
+  // the tiles, just above the tab bar.
   void _showLines() {
     final box = context.findRenderObject() as RenderBox;
-    final list =
-        Scrollable.maybeOf(context)?.context.findRenderObject() as RenderBox?;
+    // The column holding all the tiles.
+    final tiles = context.findAncestorRenderObjectOfType<RenderFlex>()!;
     showCompletionLines(
       context,
       source: box.localToGlobal(Offset.zero) & box.size,
-      endY:
-          list?.localToGlobal(list.size.bottomLeft(Offset.zero)).dy ??
-          MediaQuery.sizeOf(context).height,
+      endY: tiles.localToGlobal(tiles.size.bottomLeft(Offset.zero)).dy,
       colour: widget.category.color,
     );
   }

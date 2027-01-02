@@ -8,7 +8,9 @@ import 'package:todo/models/task.dart';
 import 'package:todo/providers/category_provider.dart';
 import 'package:todo/providers/routine_provider.dart';
 import 'package:todo/providers/task_provider.dart';
+import 'package:todo/screens/day_plan_screen.dart';
 import 'package:todo/widgets/day_plan_list.dart';
+import 'package:todo/widgets/routine_tiles.dart';
 
 /// Keeps tasks in memory instead of hitting Localstore.
 class _FakeTaskProvider extends TaskProvider {
@@ -96,13 +98,12 @@ void main() {
   });
 
   group('routine tiles', () {
-    Future<void> pumpWithRoutine(
-      WidgetTester tester, {
-      required bool showRoutines,
-    }) async {
+    testWidgets('are pinned to the bottom, below the scrolling tasks', (
+      tester,
+    ) async {
       final tasks = _FakeTaskProvider([
-        Task(id: 'a', title: 'Open', dueDate: today),
-        Task(id: 'b', title: 'Done', dueDate: today, isDone: true),
+        for (var i = 0; i < 20; i++)
+          Task(id: '$i', title: 'Task $i', dueDate: today, order: i),
       ]);
       final routines = RoutineProvider(tableName: "routines");
       routines.itemsMap['r'] = Routine(
@@ -120,28 +121,21 @@ void main() {
             ),
           ],
           child: MaterialApp(
-            home: Scaffold(
-              body: CustomScrollView(
-                slivers: [DayPlanList(date: today, showRoutines: showRoutines)],
-              ),
-            ),
+            theme: ThemeData(useMaterial3: false),
+            home: const DailyScreen(),
           ),
         ),
       );
-    }
+      await tester.pumpAndSettle();
 
-    testWidgets('sit between the open and done tasks', (tester) async {
-      await pumpWithRoutine(tester, showRoutines: true);
+      final tile = find.byType(RoutineCategoryTile);
+      final before = tester.getRect(tile);
+      expect(before.bottom, tester.getRect(find.byType(DailyScreen)).bottom);
 
-      double top(String text) => tester.getTopLeft(find.text(text)).dy;
-      expect(top('Open'), lessThan(top('Routine')));
-      expect(top('Routine'), lessThan(top('Done')));
-    });
+      await tester.drag(find.byType(CustomScrollView), const Offset(0, -300));
+      await tester.pumpAndSettle();
 
-    testWidgets('are left out unless asked for', (tester) async {
-      await pumpWithRoutine(tester, showRoutines: false);
-
-      expect(find.text('Routine'), findsNothing);
+      expect(tester.getRect(tile), before);
     });
   });
 }
