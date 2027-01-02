@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_vector_icons/flutter_vector_icons.dart';
 import 'package:todo/app_colour.dart';
+import 'package:todo/icons/icon_catalog.g.dart';
 import 'package:todo/providers/db_item.dart';
 
 class Category implements DbItem {
@@ -11,12 +12,22 @@ class Category implements DbItem {
   final Color color;
   final int order;
 
-  IconData get icon => icons[iconName] ?? defaultIcon;
+  IconData get icon => iconFor(iconName);
   String get title => name;
 
   static IconData get defaultIcon => Entypo.pin;
   static String get defaultIconName => "pin";
 
+  /// The icon stored as [name]: either "Provider/name" from the catalog, or one
+  /// of the short names in [icons].
+  static IconData iconFor(String? name) {
+    final parts = name?.split('/') ?? const [];
+    IconData? icon = icons[name];
+    if (parts.length == 2) icon = iconCatalog[parts[0]]?[parts[1]];
+    return icon ?? defaultIcon;
+  }
+
+  /// Short names that categories were saved with before [iconCatalog].
   static final Map<String, IconData> icons = {
     "flag": Entypo.flag,
     "game_controller": Entypo.game_controller,

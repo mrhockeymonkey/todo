@@ -1,7 +1,6 @@
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:provider/provider.dart';
-import 'package:todo/models/category.dart';
 import 'package:todo/providers/category_provider.dart';
 import 'package:todo/screens/category_detail_screen.dart';
 
@@ -45,7 +44,7 @@ class _CategoriesScreenState extends State<CategoriesScreen> {
         key: ValueKey(index),
         title: Text(category.title),
         //subtitle: Text("id: ${category.id}, index: $index"),
-        leading: Icon(Category.icons[category.iconName], color: category.color),
+        leading: Icon(category.icon, color: category.color),
         onTap: () {
           SystemChrome.setSystemUIOverlayStyle(
             SystemUiOverlayStyle(statusBarColor: category.color),

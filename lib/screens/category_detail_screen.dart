@@ -5,7 +5,7 @@ import 'package:todo/models/category.dart';
 import 'package:flutter_material_color_picker/flutter_material_color_picker.dart';
 import 'package:todo/widgets/custom_color_selection_handle.dart';
 import 'package:todo/providers/category_provider.dart';
-import 'package:todo/widgets/icon_picker.dart';
+import 'package:todo/screens/icon_search_screen.dart';
 import '../app_colour.dart';
 
 class CategoryDetailScreen extends StatefulWidget {
@@ -172,7 +172,7 @@ class CategoryDetailScreenState extends State<CategoryDetailScreen> {
         ListTile(
           title: const Text("Icon"),
           leading: Icon(
-            Category.icons[_categoryIconName],
+            Category.iconFor(_categoryIconName),
             color: _categoryColor,
           ),
           onTap: _selectIcon,
@@ -187,15 +187,14 @@ class CategoryDetailScreenState extends State<CategoryDetailScreen> {
   }
 
   Future _selectIcon() async {
-    var iconChoice = await showDialog<String>(
-      context: context,
-      builder:
-          (context) => IconPicker(
-            currentIcon: _categoryIconName ?? "pin",
-            color: _categoryColor,
-            circleSize: AppConstants.pickerCircleSize,
-            spacing: AppConstants.pickerCircleSpacing,
-          ),
+    final iconChoice = await Navigator.of(context).push<String>(
+      MaterialPageRoute(
+        builder:
+            (context) => IconSearchScreen(
+              selected: Category.iconFor(_categoryIconName),
+              color: _categoryColor,
+            ),
+      ),
     );
 
     if (iconChoice != null) {
