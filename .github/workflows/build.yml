@@ -27,9 +27,11 @@ jobs:
   build-prod:
     name: Prod
     if: github.event_name == 'push'
-    # Queued so that an older build can't finish last and replace a newer one
+    # One at a time, so an older build can't finish last and be marked latest.
+    # queue: max keeps every waiting build: by default only the newest one waits
     concurrency:
       group: prod
+      queue: max
     permissions:
       contents: write
       pull-requests: write

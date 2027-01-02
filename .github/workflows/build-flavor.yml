@@ -100,8 +100,8 @@ jobs:
       GH_TOKEN: ${{ github.token }}
       GH_REPO: ${{ github.repository }}
       FLAVOR: ${{ inputs.flavor }}
-      # One rolling release per PR, and one for prod
-      TAG: ${{ inputs.flavor == 'dev' && format('pr-{0}', github.event.pull_request.number) || 'prod' }}
+      # One rolling release per PR, and a new one for every prod build
+      TAG: ${{ inputs.flavor == 'dev' && format('pr-{0}', github.event.pull_request.number) || format('prod-build{0}', github.run_number) }}
       APK: ${{ inputs.flavor == 'dev' && format('todo-dev-pr{0}-build{1}.apk', github.event.pull_request.number, github.run_number) || format('todo-prod-build{0}.apk', github.run_number) }}
       SHA: ${{ github.event.pull_request.head.sha || github.sha }}
       PR: ${{ github.event.pull_request.number }}
@@ -121,20 +121,13 @@ jobs:
           gh release create "$TAG" "$APK" --target "$SHA" --prerelease --latest=false \
             --title "PR #$PR dev build ${{ github.run_number }}" --notes "Built from $SHA"
 
-      # Prod is updated in place. The new APK goes up before older ones are deleted
-      - name: Update prod release
+      # Every prod build gets its own release, tagged on the commit that was built
+      - name: Create prod release
         if: inputs.flavor == 'prod'
         run: |
           mv app-*.apk "$APK"
-          title="prod build ${{ github.run_number }}"
-          if gh release view "$TAG" >/dev/null 2>&1; then
-            gh release upload "$TAG" "$APK" --clobber
-            gh release edit "$TAG" --title "$title" --notes "Built from $SHA"
-          else
-            gh release create "$TAG" "$APK" --latest --title "$title" --notes "Built from $SHA"
-          fi
-          gh release view "$TAG" --json assets --jq ".assets[].name | select(. != \"$APK\")" \
-            | xargs -r -I{} gh release delete-asset "$TAG" {} --yes
+          gh release create "$TAG" "$APK" --target "$SHA" --latest \
+            --title "prod build ${{ github.run_number }}" --notes "Built from $SHA"
 
       # Post the new link before deleting the old one, so a failure leaves a comment behind
       - name: Replace PR comment
