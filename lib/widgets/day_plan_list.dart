@@ -6,11 +6,15 @@ import 'package:todo/models/day_plan_base.dart';
 import 'package:todo/models/task.dart';
 import 'package:todo/providers/task_provider.dart';
 import 'package:todo/date.dart';
+import 'package:todo/widgets/routine_tiles.dart';
 
 class DayPlanList extends StatefulWidget {
   final Date date;
 
-  const DayPlanList({super.key, required this.date});
+  /// Whether to show the due routines, between the open and done tasks.
+  final bool showRoutines;
+
+  const DayPlanList({super.key, required this.date, this.showRoutines = false});
 
   @override
   State<StatefulWidget> createState() => DayPlanListState();
@@ -48,6 +52,8 @@ class DayPlanListState extends State<DayPlanList> {
     return SliverMainAxisGroup(
       slivers: [
         _buildReorderableList(open),
+        if (widget.showRoutines)
+          const SliverToBoxAdapter(child: RoutineTiles()),
         // Done items are numbered after the open ones.
         _buildReorderableList(done, firstOrder: open.length),
       ],

@@ -5,7 +5,6 @@ import 'package:provider/provider.dart';
 import 'package:todo/celebration/celebration_controller.dart';
 import 'package:todo/widgets/day_plan_list.dart';
 import 'package:todo/widgets/new_day_plan_task.dart';
-import 'package:todo/widgets/routine_tiles.dart';
 
 import '../app_actions.dart';
 import '../date.dart';
@@ -98,11 +97,7 @@ class _DailyScreenState extends State<DailyScreen> with WidgetsBindingObserver {
     // item.
     body: ChangeNotifierProvider(
       create: (_) => CelebrationController(),
-      // The routines are pinned above the tab bar, and the days scroll above
-      // them.
-      child: Column(
-        children: [Expanded(child: _buildBody()), const RoutineTiles()],
-      ),
+      child: _buildBody(),
     ),
   );
 
@@ -125,7 +120,9 @@ class _DailyScreenState extends State<DailyScreen> with WidgetsBindingObserver {
         ),
       );
 
-      sections.add(DayPlanList(key: ValueKey(date), date: date));
+      sections.add(
+        DayPlanList(key: ValueKey(date), date: date, showRoutines: isToday),
+      );
 
       if (_draftDate == date) {
         sections.add(
