@@ -18,30 +18,17 @@ class RoutineTiles extends StatelessWidget {
     final routines = Provider.of<RoutineProvider>(context).items;
     final categoryProvider = Provider.of<CategoryProvider>(context);
 
-    // Keyed by the resolved category id, so routines whose category has been
-    // deleted join the ones that never had one.
-    final categories = <String?, Category>{};
-    final grouped = <String?, List<Routine>>{};
-    for (final routine in routines) {
-      final category = categoryProvider.getCategoryOrDefault(
-        routine.categoryId,
-      );
-      categories[category.id] = category;
-      (grouped[category.id] ??= []).add(routine);
-    }
-
-    final ordered =
-        categories.values.toList()..sort((a, b) => a.order.compareTo(b.order));
-
     return Column(
       mainAxisSize: MainAxisSize.min,
       children: [
-        for (final category in ordered)
-          if (grouped[category.id]!.any((r) => r.isDue))
+        for (final (category, grouped) in categoryProvider.groupRoutines(
+          routines,
+        ))
+          if (grouped.any((r) => r.isDue))
             RoutineCategoryTile(
               key: ValueKey('routines-${category.id}'),
               category: category,
-              routines: grouped[category.id]!,
+              routines: grouped,
             ),
       ],
     );
